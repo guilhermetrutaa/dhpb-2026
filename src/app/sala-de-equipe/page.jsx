@@ -58,7 +58,10 @@ function Confetti() {
   )
 }
 
-function NotasDetalhe({ fases, equipe }) {
+function NotasDetalhe({ fases, equipe, notaFinalLiberada }) {
+  // A prova final entra no `df` assim que é corrigida; a equipe só vê depois que o admin libera (spec 065).
+  const comProva = notaFinalLiberada && typeof equipe.notaProvaFinal === 'number'
+  const df = notaFinalLiberada ? equipe.df : Number(equipe.df || 0) - Number(equipe.diProvaFinal || 0)
   return (
     <div className='w-full max-w-[720px]'>
       <h3 className='mb-4 text-center text-lg font-semibold text-[#82181A]'>Detalhamento das notas</h3>
@@ -82,11 +85,18 @@ function NotasDetalhe({ fases, equipe }) {
                 </tr>
               )
             })}
+            {comProva && (
+              <tr className='border-b border-neutral-200'>
+                <td className='px-4 py-3'>Prova Final</td>
+                <td className='px-4 py-3 text-center'>{formatNota(equipe.notaProvaFinal)}</td>
+                <td className='px-4 py-3 text-center'>{formatNota(equipe.diProvaFinal)}</td>
+              </tr>
+            )}
           </tbody>
           <tfoot>
             <tr className='font-bold text-[#82181A]'>
               <td className='px-4 py-3 text-right' colSpan={2}>Desempenho Final (Df)</td>
-              <td className='px-4 py-3 text-center'>{formatNota(equipe.df)}</td>
+              <td className='px-4 py-3 text-center'>{formatNota(df)}</td>
             </tr>
           </tfoot>
         </table>
@@ -106,6 +116,7 @@ function SalaEquipeContent() {
   const [manualFinalistaUrl, setManualFinalistaUrl] = useState('')
   const [autorizacaoViagemUrl, setAutorizacaoViagemUrl] = useState('')
   const [resultadoPublicado, setResultadoPublicado] = useState(false)
+  const [notaFinalLiberada, setNotaFinalLiberada] = useState(false)
   const [fases, setFases] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [questionarioPendente, setQuestionarioPendente] = useState(null)
@@ -167,6 +178,7 @@ function SalaEquipeContent() {
         setManualFinalistaUrl(edSnap.data().manualFinalistaUrl || '')
         setAutorizacaoViagemUrl(edSnap.data().autorizacaoViagemUrl || '')
         setResultadoPublicado(edSnap.data().resultadoFinalPublicado === true)
+        setNotaFinalLiberada(edSnap.data().notaFinalLiberada === true)
       }
       setFases(fSnap.docs.map((d) => ({ id: d.id, ...d.data() })))
       setCarregando(false)
@@ -485,7 +497,7 @@ function SalaEquipeContent() {
                     <p className="max-w-[720px] text-center text-xl font-medium text-black">
                       Parabéns! Sua equipe teve um ótimo desempenho e está na final da quarta edição do DHPB.
                     </p>
-                    <NotasDetalhe fases={fasesDetalhe} equipe={equipe} />
+                    <NotasDetalhe fases={fasesDetalhe} equipe={equipe} notaFinalLiberada={notaFinalLiberada} />
                   </div>
                 )}
 
@@ -495,7 +507,7 @@ function SalaEquipeContent() {
                       Parabéns pelo desempenho. No entanto, sua equipe não se classificou para a final do DHPB.
                     </p>
                     {botaoCertificado}
-                    <NotasDetalhe fases={fasesDetalhe} equipe={equipe} />
+                    <NotasDetalhe fases={fasesDetalhe} equipe={equipe} notaFinalLiberada={notaFinalLiberada} />
                   </div>
                 )}
 
@@ -503,7 +515,7 @@ function SalaEquipeContent() {
                   <div className="mt-16 flex justify-center">{botaoCertificado}</div>
                 )}
 
-                {isFinalist && premiacaoFinal && premiacaoFinal !== 'pendente' && (
+                {isFinalist && notaFinalLiberada && premiacaoFinal && premiacaoFinal !== 'pendente' && (
                   <div className="mt-16 flex justify-center">
                     <button 
                       onClick={() => router.push(

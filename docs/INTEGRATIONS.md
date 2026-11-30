@@ -82,6 +82,9 @@ Este documento relaciona todos os serviços e APIs externas integradas à plataf
 | `SUPPORT_ADMIN_EMAILS` | Server Only | Sim | Lista de e-mails com permissão de atendente |
 | `GROQ_API_KEY` | Server Only | Sim | Chave de acesso à API do Groq |
 | `GROQ_MODEL` | Server Only | Opcional | Modelo Groq (`llama-3.1-8b-instant` default) |
+| `GROQ_VISION_MODEL` | Server Only | Opcional | Modelo de visão da `/correcao-final` (`qwen/qwen3.8-27b` default, spec 065) |
+| `PROVA_FINAL_LIBERA_EM` | Server Only | Opcional | ISO de quando a correção da final aceita sessão (default `2026-12-05T12:00:00-03:00`). Não abre o gabarito. |
+| `PROVA_FINAL_GABARITO` | Server Only | Opcional | `1` entrega a chave em `GET /api/correcao-final/chave`. Sem isso a rota responde 403 (decisão de 30/11/2026). |
 | `TELEGRAM_BOT_TOKEN` | Server Only | Sim | Token do bot do Telegram de suporte |
 | `TELEGRAM_CHAT_ID` | Server Only | Sim | ID do grupo/chat receptor das notificações |
 | `NEXT_PUBLIC_SITE_URL` | Client / Server | Sim | URL base do site em produção |

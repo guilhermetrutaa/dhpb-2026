@@ -26,7 +26,7 @@ A comissão precisa chegar em Patos com as equipes já em salas, identificar a p
 
 - **Credencial de chegada fica no Even3.** O site só exporta CSV. Não há serviço de e-mail no projeto e o plano Spark não dispara centenas de e-mails nem segura check-in simultâneo numa rede instável. QR e e-mail são o produto do Even3.
 - **Correção da prova não mexe na página do portfólio.** Reusa o painel e as funções puras (`decidirVeredito`, escala, rascunho), em rota e coleção novas. A `/correcao` mostra o nome da equipe; misturar os dois fluxos quebra o anonimato e a rubrica `banners-2026-10`.
-- **A nota não entra no `df` a cada veredito.** Entra numa ação explícita de encerrar, quando todos os vereditos estiverem fechados. O portfólio grava na hora; aqui isso revelaria o placar no meio da correção.
+- **(Revogado pela spec 065: a nota entra no `df` no envio do corretor e fica oculta da equipe até `notaFinalLiberada`.)** **A nota não entra no `df` a cada veredito.** Entra numa ação explícita de encerrar, quando todos os vereditos estiverem fechados. O portfólio grava na hora; aqui isso revelaria o placar no meio da correção.
 - **Medalhas: default do edital 6.3** (ouro 1ª–10ª, prata 11ª–25ª, bronze 26ª–50ª, cristal 51ª–120ª). O admin informa outros cortes antes de gerar o PDF, se a comissão mudar os números.
 - **Rubrica da prova física não existe.** O mecanismo entra nesta spec; a tela não se implementa sem a planilha de critérios (o mesmo papel de `Avaliação_dos_Banners_DHPB.xlsx` na spec 047).
 - **QR na capa da prova fica fora da v1.** O corretor digita o ID da equipe. Câmera exige lib de QR que o projeto não tem. "Escanear por ID" é busca pelo ID impresso em fonte grande.
@@ -68,6 +68,8 @@ Na lista de finalistas, "Agrupar por sala" reúne os cards por número de sala (
 Capas para a prova: PDF no navegador, uma página por equipe, só com o ID em fonte grande e o número da sala para a comissão destacar e separar. Sem nome e sem escola. Quem imprime e quem corrige não precisam ser a mesma pessoa; a capa que o corretor recebe não leva o nome.
 
 ## Bloco 3 — Correção
+
+> Substituído pela spec `065-correcao-prova-final-q1`: a Questão 1 é objetiva (adesivos com código, leitura por IA, 1 corretor). O texto abaixo fica como histórico.
 
 Rota nova `/correcao-final`. Coleção nova `correcoes/final/correcoes/{equipeId}` e `correcoes/final/vereditos/{equipeId}`, rubrica própria (`prova-final-2026`), para não ler nem apagar `correcoes/fase4`.
 
@@ -118,7 +120,7 @@ Não altera `questao`, `criar-equipe`, `montagem-equipe`, `AuthContext`, `fireba
 | Credencial | Sem CSV e sem e-mail | Aba final baixa CSV; QR e check-in ficam no Even3 |
 | Salas | Lista finalistas, sem sala | Admin define `x` e `y`; guloso grava `salaFinal`; troca manual sobrevive ao reload |
 | Capa da prova | Não existe | PDF só com ID e número da sala |
-| Correção | `/correcao` do portfólio, com nome da equipe | `/correcao-final`, só o ID, rubrica `prova-final-2026`, coleção separada |
+| Correção | `/correcao` do portfólio, com nome da equipe | `/correcao-final`, só o ID, rubrica `prova-final-2026`, coleção separada (implementado pela spec 065) |
 | Banca | 7 corretores fixos, distribuição por campus e carga | Admin monta a banca; 2 corretores por sala; 3ª correção segue a regra atual |
 | Nota no `df` | Portfólio grava ao fechar o veredito; `calcularEquipe` ignora prova presencial | Encerrar grava `notaProvaFinal` e `diProvaFinal`; veredito aberto não grava; segunda vez não soma de novo |
 | Medalhas | `premiacao` manual, ordem alfabética | Cortes do edital 6.3, editáveis; ZIP com um PDF por membro ativo |

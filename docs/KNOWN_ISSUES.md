@@ -69,3 +69,15 @@ Este documento registra problemas conhecidos, limitações técnicas e pontos de
 * **Localização:** `src/app/admin/dashboard/page.jsx` só tem a geração da distribuição; `correcoes/fase4/vereditos` não é lido em lugar nenhum do admin.
 * **Descrição:** não há como ver, no admin, quantos pares estão fechados, quantos aguardam o segundo corretor ou quantos estão parados na 3ª correção. Foi o que escondeu o bug da spec 044 por dias: o sistema seemed funcionar e o ranking simplesmente não subia.
 * **Impacto:** hoje só se descobre o estado andando pela `/correcao` de cada professor. Um painel de conferência é a próxima speccandidate (ver `specs/046-.../tasks.md`, seção "Fora").
+
+### 1.14. Cartela da prova final com Zé Ramalho (spec 065)
+* **Localização:** `privado/cartela2.jpeg` × `privado/gabarito*.jpeg`; chave em `src/app/api/correcao-final/chave.js`.
+* **Descrição:** Zé Ramalho não aparece nas imagens do gabarito, mas fica na cartela e na chave (decisão de 30/11/2026). O anexo recebe 9 artistas + 3 conceitos e ocupa as 12 caixas. Se o gabarito oficial listar o anexo de outro jeito, ajustar `CHAVE` e `privado/codigos-figurinhas.md` juntos.
+* **Pendente da comissão:** o valor de `n`, o teto da Q1 e os casos em aberto da spec 065 (foto certa com nome errado = 2n?, lacuna vazia penaliza?, associação no anexo conta?).
+
+### 1.15. Regras do console para `correcoes/final/**` (spec 065)
+* **Localização:** console do Firebase → Firestore → Regras (não versionadas, ver 1.11).
+* **O que precisa existir:** `correcoes/final/correcoes/{id}` e `correcoes/final/vereditos/{id}` legíveis e graváveis só por `ehCorretor()` (e leitura pelo admin, que o "Encerrar correção" usa). Sem isso o envio da `/correcao-final` falha com `permission-denied`.
+* **Gabarito fechado (decisão de 30/11/2026):** ninguém lê o gabarito até ordem explícita. `GET /api/correcao-final/chave` exige token, o horário `PROVA_FINAL_LIBERA_EM` e `PROVA_FINAL_GABARITO=1` no servidor. Sem esse terceiro, a resposta é 403 e o JSON da chave não sai. Passar o horário não abre. O arquivo `src/app/api/correcao-final/chave.js` continua no repositório: quem tem o código-fonte lê; a rota pública não entrega.
+* **Nota oculta é de tela:** a nota entra no `df` no envio do corretor. A `sala-de-equipe` desconta `diProvaFinal` até `notaFinalLiberada`, mas o doc `equipes/{id}` é legível por qualquer conta logada (ver 1.11): um aluno com DevTools consegue ver `notaProvaFinal` antes da cerimônia. Fechar isso exige regra por campo ou guardar a nota fora da equipe até a liberação.
+* **Modelo de visão:** `qwen/qwen3.8-27b` na Groq (`GROQ_VISION_MODEL` troca). O Llama 4 Scout foi desligado em 17/07/2026. A leitura é só pré-preenchimento: o corretor confere tudo antes de enviar.

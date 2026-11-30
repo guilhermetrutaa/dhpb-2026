@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
+import { useRouter } from 'next/navigation'
 import { Poppins } from 'next/font/google'
 import JSZip from 'jszip'
 import {
@@ -170,7 +171,7 @@ function TelaAcesso({ aoEntrar }) {
             <div className="w-full max-w-md bg-white lg:bg-transparent lg:p-0 p-8 border lg:border-none border-neutral-300">
               <div className="text-center lg:text-left">
                 <h1 className="text-3xl md:text-[2.2rem] text-[#82181A] font-medium uppercase tracking-wide">Correção</h1>
-                <p className="text-[#333] pt-2">Sistema de correção da Fase 4 — Portfólio Artístico</p>
+                <p className="text-[#333] pt-2">Comissão corretora — Fase 4 ou prova final</p>
               </div>
 
               <div className="flex gap-1 mt-8 border-b-2 border-neutral-300">
@@ -671,7 +672,7 @@ function Painel({ equipe, correcao, corretorId, aoSalvar, aoFechar }) {
  * editáveis por qualquer conta e o `autor` gravado era a string da aba, então uma nota
  * podia ser registrada em nome do colega.
  */
-function Board({ sessao, corretor }) {
+function Board({ sessao, corretor, aoTrocar }) {
   const [lista, setLista] = useState([])
   const [notasFs, setNotasFs] = useState({})
   const [distribuicao, setDistribuicao] = useState(null)
@@ -959,6 +960,13 @@ function Board({ sessao, corretor }) {
                 </button>
                 <button
                   type="button"
+                  onClick={aoTrocar}
+                  className="shrink-0 px-4 py-2 text-xs font-bold uppercase rounded-none bg-[#242424] hover:bg-[#333] border border-[#444] text-white transition-none cursor-pointer"
+                >
+                  Trocar fase
+                </button>
+                <button
+                  type="button"
                   onClick={async () => {
                     localStorage.removeItem(CHAVE_SESSAO)
                     await signOut(auth)
@@ -1113,15 +1121,57 @@ function Board({ sessao, corretor }) {
 // Página
 // ---------------------------------------------------------------------------
 
+function EscolherFase({ sessao, aoFase4, aoSair }) {
+  const router = useRouter()
+  const opcao =
+    'w-full text-left border border-neutral-400 bg-white p-5 hover:border-[#82181A] cursor-pointer transition-none'
+  return (
+    <div className={poppins.className}>
+      <div className="w-full min-h-screen bg-[#f5f5f5] text-[#000] flex flex-col">
+        <main className="flex flex-col lg:flex-row flex-1">
+          <div className="hidden lg:block lg:w-1/2 bg-white border-r border-neutral-200">
+            <Image src="/bg-admin.svg" width={800} height={100} alt="" className="w-full h-screen object-cover" />
+          </div>
+          <div className="w-full lg:w-1/2 px-6 py-12 md:px-20 lg:pt-28 flex flex-col items-center lg:items-start bg-white lg:bg-transparent">
+            <div className="w-full max-w-md">
+              <h1 className="text-3xl md:text-[2.2rem] text-[#82181A] font-medium uppercase tracking-wide">Correção</h1>
+              <p className="text-[#333] pt-2">Olá, {sessao.nome.trim()}. Escolha o que vai corrigir.</p>
+              <div className="space-y-4 pt-8">
+                <button type="button" onClick={aoFase4} className={opcao}>
+                  <span className="block text-sm font-bold uppercase tracking-wider text-[#82181A]">Fase 4</span>
+                  <span className="block pt-1 text-sm text-neutral-800">Portfólio Artístico</span>
+                </button>
+                <button type="button" onClick={() => router.push('/correcao-final')} className={opcao}>
+                  <span className="block text-sm font-bold uppercase tracking-wider text-[#82181A]">Prova final</span>
+                  <span className="block pt-1 text-sm text-neutral-800">Prova presencial — questão 1</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={aoSair}
+                className="mt-8 text-sm font-bold uppercase tracking-wider text-neutral-500 hover:text-neutral-900 cursor-pointer"
+              >
+                Sair
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  )
+}
+
 function AreaCorrecao() {
   const [sessao, setSessao] = useState(null)
   const [verificando, setVerificando] = useState(true)
+  const [destino, setDestino] = useState(null)
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         localStorage.removeItem(CHAVE_SESSAO)
         setSessao(null)
+        setDestino(null)
         setVerificando(false)
         return
       }
@@ -1148,7 +1198,19 @@ function AreaCorrecao() {
   }
 
   if (!sessao) return <TelaAcesso aoEntrar={setSessao} />
-  return <Board sessao={sessao} corretor={corretor} />
+  if (destino !== 'fase4') {
+    return (
+      <EscolherFase
+        sessao={sessao}
+        aoFase4={() => setDestino('fase4')}
+        aoSair={async () => {
+          localStorage.removeItem(CHAVE_SESSAO)
+          await signOut(auth)
+        }}
+      />
+    )
+  }
+  return <Board sessao={sessao} corretor={corretor} aoTrocar={() => setDestino(null)} />
 }
 
 export default function Page() {

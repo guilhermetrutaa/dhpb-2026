@@ -100,6 +100,7 @@ function FinalContent() {
   const [manualUrl, setManualUrl] = useState('')
   const [autorizacaoUrl, setAutorizacaoUrl] = useState('')
   const [publicado, setPublicado] = useState(false)
+  const [notaLiberada, setNotaLiberada] = useState(false)
   const [enviando, setEnviando] = useState('')
   const [publicando, setPublicando] = useState(false)
   const [equipes, setEquipes] = useState([])
@@ -148,6 +149,7 @@ function FinalContent() {
       setManualUrl(ed?.manualFinalistaUrl || '')
       setAutorizacaoUrl(ed?.autorizacaoViagemUrl || '')
       setPublicado(ed?.resultadoFinalPublicado === true)
+      setNotaLiberada(ed?.notaFinalLiberada === true)
       setPlanoSalas(ed?.salasFinalPlano || null)
       setSalasMedio(ed?.salasFinalPlano ? String(ed.salasFinalPlano.medio) : '')
       setSalasFund(ed?.salasFinalPlano ? String(ed.salasFinalPlano.fundamental) : '')
@@ -216,6 +218,23 @@ function FinalContent() {
       setMsg(valor ? 'Resultado publicado. As equipes passam a ver o encaminhamento.' : 'Resultado oculto. Nenhuma equipe vê o encaminhamento.')
     } catch (err) {
       setMsg('Erro ao atualizar a publicação: ' + (err?.message || 'desconhecido'))
+    } finally {
+      setPublicando(false)
+    }
+  }
+
+  const liberarNota = async (valor) => {
+    if (!edicaoId || publicando) return
+    if (valor && !window.confirm('Liberar para as equipes a nota da prova final, o Df com a prova e o certificado de medalha?')) return
+    setPublicando(true)
+    setMsg('')
+    try {
+      await updateDoc(doc(db, 'edicoes', edicaoId), { notaFinalLiberada: valor })
+      setNotaLiberada(valor)
+      setEdicoes((prev) => prev.map((ed) => ed.id === edicaoId ? { ...ed, notaFinalLiberada: valor } : ed))
+      setMsg(valor ? 'Nota da final liberada para as equipes.' : 'Nota da final oculta. As equipes veem o Df sem a prova.')
+    } catch (err) {
+      setMsg('Erro ao atualizar a liberação: ' + (err?.message || 'desconhecido'))
     } finally {
       setPublicando(false)
     }
@@ -618,7 +637,20 @@ function FinalContent() {
                   </ul>
                 )}
                 <div className='border-t border-neutral-100 pt-4 space-y-3'>
-                  <p className='text-sm text-neutral-600'>Encerrar só grava quando todo veredito da prova está fechado e a soma dos pesos das fases online é 15. A nota entra com peso 16. A correção em si espera a planilha de critérios.</p>
+                  <p className='text-sm text-neutral-600'>A nota entra no Df (peso 16) quando o corretor envia a correção em <code>/correcao-final</code>, se a soma dos pesos das fases online for 15. Encerrar serve de conferência: só grava o que faltou e nunca soma duas vezes.</p>
+                  <div className='flex flex-wrap items-center gap-3 rounded-xl bg-neutral-50 border border-neutral-200 p-4'>
+                    <p className='text-sm text-neutral-700 flex-1 min-w-60'>
+                      {notaLiberada ? 'Liberada: as equipes veem a nota da prova, o Df com a prova e o certificado de medalha.' : 'Oculta: as equipes veem o Df sem a prova e nenhum certificado de medalha.'}
+                    </p>
+                    <button
+                      type='button'
+                      onClick={() => liberarNota(!notaLiberada)}
+                      disabled={publicando}
+                      className={`px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer transition-all disabled:opacity-50 ${notaLiberada ? 'border border-[#82181A] text-[#82181A] hover:bg-red-50' : 'bg-[#82181A] text-white hover:bg-[#631214]'}`}
+                    >
+                      {notaLiberada ? 'Ocultar nota da final' : 'Liberar nota da final'}
+                    </button>
+                  </div>
                   <button type='button' onClick={prepararEncerrar} disabled={encerrando} className='px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer bg-[#82181A] text-white hover:bg-[#631214] disabled:opacity-50'>
                     {encerrando && !previaFinal ? 'Preparando...' : 'Preparar encerramento'}
                   </button>
