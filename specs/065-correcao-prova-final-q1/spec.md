@@ -10,7 +10,7 @@ Substitui o bloco 3 da spec 064 (`/correcao-final`). A rubrica Likert prevista l
 
 ## Problema / valor
 
-Cada equipe recebe a prova e 3 cartelas de adesivos (foto + nome de 18 personalidades, 10 conceitos). Na Questão 1 cola, em 16 lacunas do texto, 9 personalidades (foto + nome) e 7 conceitos. O que sobra (9 personalidades + 3 conceitos) vai para o anexo "Elementos não utilizados" (12 caixas).
+Cada equipe recebe a prova e 2 cartelas de adesivos (nome de 18 personalidades, 10 conceitos). Na Questão 1 cola, em 16 lacunas do texto, 9 nomes e 7 conceitos, um adesivo por caixa. O que sobra (9 nomes + 3 conceitos) vai para o anexo "Artistas e conceitos não utilizados" (12 caixas). Sem foto (layout de 03/12/2026).
 
 A comissão quer corrigir rápido: cada adesivo tem um código impresso; a IA lê o scan, o corretor confere e o sistema subtrai `n` por erro.
 
@@ -24,14 +24,14 @@ A comissão quer corrigir rápido: cada adesivo tem um código impresso; a IA l�
 
 ## Decisões
 
-- **Códigos:** `F-xxx` (foto), `N-xxx` (nome), `C-xxx` (conceito). Alfabeto sem 0/O/1/I/L. Foto e nome do mesmo artista têm códigos **diferentes**; o par só existe na chave do servidor. Mesmo kit para todas as equipes.
+- **Códigos:** `N-xxx` (nome) e `C-xxx` (conceito). Alfabeto sem 0/O/1/I/L. Sem foto. Um adesivo por caixa. Mesmo kit para todas as equipes.
 - **Prova:** a comissão numera as lacunas (1–16) e as caixas do anexo (A1–A12) no Word, para ancorar a leitura da IA.
 - **Leitura:** IA (Groq vision) pré-preenche; o corretor confere e edita antes de enviar.
 - **Banca:** 1 correção fecha o veredito. Qualquer um dos 7 corrige qualquer ID; as pilhas são divididas fisicamente.
 - **Segredo:** chave e gabarito ficam em arquivo só do servidor. A rota da chave exige token Firebase, `PROVA_FINAL_LIBERA_EM` (padrão 05/12/2026 12:00 -03:00) e `PROVA_FINAL_GABARITO=1`. Sem essa variável a rota responde 403: ninguém lê o gabarito até ordem explícita (30/11/2026).
 - **Imagens:** não são guardadas. Nada de Cloudinary nem Firestore.
 - **Anonimato de tela:** o corretor vê só o ID da capa.
-- **Itens:** 18 artistas (Zé Ramalho mantido, decisão de 30/11/2026) e 10 conceitos. Sobram 9 artistas + 3 conceitos para as 12 caixas do anexo; todas ocupadas.
+- **Itens:** 18 nomes (Zé Ramalho mantido) e 10 conceitos. Sobram 9 nomes + 3 conceitos para as 12 caixas do anexo; todas ocupadas. Um adesivo por caixa.
 - **Soma no `df` ao enviar (decisão de 30/11/2026, revoga "a nota não entra no `df` a cada veredito" da 064):** quando o corretor envia e o veredito fecha, a mesma transação grava `notaProvaFinal`, `diProvaFinal` e `df` via `planoEncerrar` (idempotente; reenvio troca a nota sem somar duas vezes). Só soma se a soma dos pesos das fases online for 15. O "Encerrar correção" do admin vira conferência.
 - **Equipe não vê a nota até a cerimônia:** flag `edicoes/{id}.notaFinalLiberada`, ligada pelo admin em `/admin/final`. Até lá a `sala-de-equipe` mostra o Df **sem** `diProvaFinal`, sem linha da prova final e sem botão de certificado de medalha.
 - **Visual:** `/correcao-final` imita a `/correcao` (fundo escuro, quadro com colunas, modal meio a meio).
@@ -42,20 +42,17 @@ Por posição (lacunas 1–16 e anexo A1–A12):
 
 | Erro | Quando |
 |---|---|
-| `associacao` | Foto e nome na mesma posição são de artistas diferentes (lacuna ou anexo) |
-| `lugar` | Por adesivo: item numa lacuna que não é a dele (inclui conceito em lacuna de artista e vice-versa), item usado no texto colado no anexo |
-| `vazio` | Lacuna do texto sem adesivo |
+| `lugar` | O adesivo da caixa não é o item do gabarito, ou um item usado no texto está no anexo |
+| `vazio` | Lacuna do texto sem adesivo válido |
 
-`pontos = max(0, TETO_Q1 − PEN.associacao·nAssoc − PEN.lugar·nLugar − PEN.vazio·nVazio)`
+`pontos = max(0, TETO_Q1 − PEN.lugar·nLugar − PEN.vazio·nVazio)`
 
-Código ilegível ou inexistente na chave bloqueia o envio: o corretor corrige o código ou apaga (vazio).
+Código ilegível, `F-` ou inexistente na chave bloqueia o envio: o corretor corrige o código ou apaga (vazio).
 
 ### Pendências da comissão
 
 - Valor de `n` (`PEN`) e o teto da Q1 (`TETO_Q1`). Provisório: `n = 1`, teto 100.
-- Foto certa com nome errado: hoje conta `associacao` + `lugar` (2n). Pode virar só `associacao`.
 - Lacuna vazia penaliza? Hoje sim (`PEN.vazio = n`).
-- Associação errada no anexo conta? Hoje sim.
 
 ## Veredito e Questão 2
 

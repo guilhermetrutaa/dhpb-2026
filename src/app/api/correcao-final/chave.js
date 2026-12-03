@@ -1,34 +1,34 @@
 // Chave da Questão 1 da prova final (spec 065). SÓ SERVIDOR: importar apenas de
 // `src/app/api/correcao-final/*`. No bundle do cliente o gabarito vazaria antes da prova.
-// Foto e nome do mesmo artista têm códigos diferentes: o par só existe aqui.
+// Um adesivo por caixa: nome (N-) ou conceito (C-). Sem foto.
 
 import { verificarTokenFirebase } from '@/lib/support/server/verify-token'
 
 const LIBERA_EM = Date.parse(process.env.PROVA_FINAL_LIBERA_EM || '2026-12-05T12:00:00-03:00')
 
-const A = (id, rotulo, foto, nome) => ({ id, rotulo, foto: `F-${foto}`, nome: `N-${nome}` })
+const A = (id, rotulo, nome) => ({ id, rotulo, nome: `N-${nome}` })
 const C = (id, rotulo, codigo) => ({ id, rotulo, codigo: `C-${codigo}` })
 
 export const CHAVE = {
   artistas: [
-    A('antonio-barros', 'Antônio Barros', 'NHY', '927'),
-    A('chico-cesar', 'Chico César', 'XRR', 'RVK'),
-    A('augusto-dos-anjos', 'Augusto dos Anjos', 'WQW', '2XV'),
-    A('flavio-tavares', 'Flávio Tavares', '56S', 'GVY'),
-    A('frankleyson-brasileiro', 'Frankleyson Brasileiro', 'M2R', 'Y9P'),
-    A('paulo-pontes', 'Paulo Pontes', 'JAW', '8FK'),
-    A('shiko', 'Shiko', '5PR', 'DPU'),
-    A('aline-cardoso', 'Aline Cardoso', 'ADB', '6Y3'),
-    A('alice-vinagre', 'Alice Vinagre', 'VPT', 'YQ9'),
-    A('amelinha-theorga', 'Amelinha Theorga', 'XZT', '53G'),
-    A('elizabeth-marinheiro', 'Elizabeth Marinheiro', 'WZC', '5BT'),
-    A('adelia-de-franca', 'Adélia de França', 'SMM', 'HYM'),
-    A('catia-de-franca', 'Cátia de França', '99K', 'PM6'),
-    A('marines', 'Marinês', 'N42', 'YUD'),
-    A('luis-nunes', 'Luís Nunes', 'S37', 'KVY'),
-    A('tomas-santa-rosa', 'Tomás Santa Rosa', 'YHC', 'EWV'),
-    A('anayde-beiriz', 'Anayde Beiriz', 'G6M', 'P46'),
-    A('ze-ramalho', 'Zé Ramalho', '64W', '23A'),
+    A('antonio-barros', 'Antônio Barros', '927'),
+    A('chico-cesar', 'Chico César', 'RVK'),
+    A('augusto-dos-anjos', 'Augusto dos Anjos', '2XV'),
+    A('flavio-tavares', 'Flávio Tavares', 'GVY'),
+    A('frankleyson-brasileiro', 'Frankleyson Brasileiro', 'Y9P'),
+    A('paulo-pontes', 'Paulo Pontes', '8FK'),
+    A('shiko', 'Shiko', 'DPU'),
+    A('aline-cardoso', 'Aline Cardoso', '6Y3'),
+    A('alice-vinagre', 'Alice Vinagre', 'YQ9'),
+    A('amelinha-theorga', 'Amelinha Theorga', '53G'),
+    A('elizabeth-marinheiro', 'Elizabeth Marinheiro', '5BT'),
+    A('adelia-de-franca', 'Adélia de França', 'HYM'),
+    A('catia-de-franca', 'Cátia de França', 'PM6'),
+    A('marines', 'Marinês', 'YUD'),
+    A('luis-nunes', 'Luís Nunes', 'KVY'),
+    A('tomas-santa-rosa', 'Tomás Santa Rosa', 'EWV'),
+    A('anayde-beiriz', 'Anayde Beiriz', 'P46'),
+    A('ze-ramalho', 'Zé Ramalho', '23A'),
   ],
   conceitos: [
     C('biografia', 'Biografia', '78G'),
@@ -42,8 +42,8 @@ export const CHAVE = {
     C('representacoes', 'Representações', '79J'),
     C('resistencia', 'Resistência', 'GPG'),
   ],
-  // Lacuna → item. Fonte: gabarito1-3.jpeg. 18 artistas e 10 conceitos:
-  // 9 artistas + 7 conceitos no texto, 9 artistas + 3 conceitos no anexo (12 caixas, todas ocupadas).
+  // Lacuna → item. 18 nomes e 10 conceitos, um adesivo por caixa:
+  // 9 nomes + 7 conceitos no texto, 9 nomes + 3 conceitos no anexo (12 caixas, todas ocupadas).
   gabarito: {
     1: 'cultura',
     2: 'invisibilidade',

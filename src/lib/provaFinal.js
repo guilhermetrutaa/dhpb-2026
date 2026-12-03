@@ -7,7 +7,7 @@ import { round2 } from './recalcularPontuacao.js'
 
 // Provisórios até a comissão definir `n` e o teto (spec 065, "Pendências").
 export const TETO_Q1 = 100
-export const PEN = { associacao: 1, lugar: 1, vazio: 1 }
+export const PEN = { lugar: 1, vazio: 1 }
 export const QUESTOES_ATIVAS = ['q1']
 // ponytail: 1 correção fecha o veredito. Para banca em par, guardar a leitura por
 // corretor e fechar com `decidirVeredito` (src/lib/correcao.js).
@@ -16,23 +16,20 @@ export const CORRECOES_POR_PROVA = 1
 export const LACUNAS = Array.from({ length: 16 }, (_, i) => String(i + 1))
 export const ANEXO = Array.from({ length: 12 }, (_, i) => `A${i + 1}`)
 export const POSICOES = [...LACUNAS, ...ANEXO]
-export const CAMPOS = ['foto', 'nome', 'conceito']
+export const CAMPOS = ['codigo']
 
 export const normalizarCodigo = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^([FNC])/, '$1-')
 
-/** código → { campo, id, rotulo } */
+/** código → { id, rotulo } */
 export function indexarChave(chave) {
   const idx = {}
-  for (const a of chave?.artistas || []) {
-    idx[normalizarCodigo(a.foto)] = { campo: 'foto', id: a.id, rotulo: a.rotulo }
-    idx[normalizarCodigo(a.nome)] = { campo: 'nome', id: a.id, rotulo: a.rotulo }
-  }
-  for (const c of chave?.conceitos || []) idx[normalizarCodigo(c.codigo)] = { campo: 'conceito', id: c.id, rotulo: c.rotulo }
+  for (const a of chave?.artistas || []) idx[normalizarCodigo(a.nome)] = { id: a.id, rotulo: a.rotulo }
+  for (const c of chave?.conceitos || []) idx[normalizarCodigo(c.codigo)] = { id: c.id, rotulo: c.rotulo }
   return idx
 }
 
 /**
- * `leitura` = { [posicao]: { foto?, nome?, conceito? } } com códigos.
+ * `leitura` = { [posicao]: { codigo? } }. Um adesivo por caixa.
  * Devolve erros, pontos e os códigos que não existem na chave (bloqueiam o envio).
  */
 export function corrigirQ1(leitura, chave, { teto = TETO_Q1, pen = PEN } = {}) {
@@ -44,36 +41,16 @@ export function corrigirQ1(leitura, chave, { teto = TETO_Q1, pen = PEN } = {}) {
   const invalidos = []
 
   for (const posicao of POSICOES) {
-    const bruto = leitura?.[posicao] || {}
-    const adesivos = []
-    for (const campo of CAMPOS) {
-      const codigo = normalizarCodigo(bruto[campo])
-      if (!codigo) continue
-      const item = idx[codigo]
-      if (!item) invalidos.push({ posicao, campo, codigo })
-      else adesivos.push(item)
-    }
-
-    const foto = adesivos.find((a) => a.campo === 'foto')
-    const nome = adesivos.find((a) => a.campo === 'nome')
-    if (foto && nome && foto.id !== nome.id) {
-      erros.push({ posicao, tipo: 'associacao', detalhe: `foto de ${foto.rotulo} com nome de ${nome.rotulo}` })
-    }
+    const codigo = normalizarCodigo(leitura?.[posicao]?.codigo)
+    const item = codigo ? idx[codigo] : null
+    if (codigo && !item) invalidos.push({ posicao, campo: 'codigo', codigo })
 
     const esperado = gabarito[posicao]
     if (esperado) {
-      const ehArtista = (chave.artistas || []).some((a) => a.id === esperado)
-      const incompleta = ehArtista && !!foto !== !!nome
-      if (!adesivos.length || incompleta) {
-        erros.push({ posicao, tipo: 'vazio', detalhe: adesivos.length ? `falta ${foto ? 'o nome' : 'a foto'} de ${rotulo[esperado]}` : `esperado ${rotulo[esperado]}` })
-      }
-      for (const a of adesivos) {
-        if (a.id !== esperado) erros.push({ posicao, tipo: 'lugar', detalhe: `${a.campo} de ${a.rotulo} no lugar de ${rotulo[esperado]}` })
-      }
-    } else {
-      for (const a of adesivos) {
-        if (usados.has(a.id)) erros.push({ posicao, tipo: 'lugar', detalhe: `${a.campo} de ${a.rotulo} no anexo, mas é usado no texto` })
-      }
+      if (!item) erros.push({ posicao, tipo: 'vazio', detalhe: `esperado ${rotulo[esperado]}` })
+      else if (item.id !== esperado) erros.push({ posicao, tipo: 'lugar', detalhe: `${item.rotulo} no lugar de ${rotulo[esperado]}` })
+    } else if (item && usados.has(item.id)) {
+      erros.push({ posicao, tipo: 'lugar', detalhe: `${item.rotulo} no anexo, mas é usado no texto` })
     }
   }
 

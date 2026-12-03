@@ -11,6 +11,7 @@ import { planejarConvocacao, VAGAS_FINAL } from '@/lib/convocacaoFinal'
 import { agruparPorSala, colisoesSalas, csvCredencial, dividirSalas, grupoDe, numerosDoGrupo } from '@/lib/salasFinal'
 import { checarPesos, classificarFinal, notaDoVeredito, PESO_PROVA_FINAL, planoEncerrar, previaEncerrar } from '@/lib/encerrarFinal'
 import { pdfCapas, pdfCertificadoFinal } from '@/lib/finalPdf'
+import { zipProvas } from '@/lib/provasFinalDocx'
 import Image from 'next/image'
 
 const poppins = Poppins({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
@@ -119,6 +120,7 @@ function FinalContent() {
   const [salasFund, setSalasFund] = useState('')
   const [planoSalas, setPlanoSalas] = useState(null)
   const [dividindo, setDividindo] = useState(false)
+  const [gerandoProvas, setGerandoProvas] = useState(false)
   const [previaFinal, setPreviaFinal] = useState(null)
   const [encerrando, setEncerrando] = useState(false)
   const [corteOuro, setCorteOuro] = useState('10')
@@ -387,6 +389,27 @@ function FinalContent() {
     setMsg('Capas baixadas. Cada página tem só o ID e a sala.')
   }
 
+  const gerarProvas = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const linhas = equipes
+      .filter((eq) => eq.id !== EQUIPE_EXCLUIDA_RANKING_ID && eq.salaFinal?.numero)
+      .map((eq) => ({ id: eq.id, sala: eq.salaFinal.numero, nome: eq.nome || '' }))
+      .sort((a, b) => a.sala - b.sala || a.nome.localeCompare(b.nome, 'pt'))
+    if (!linhas.length) { setMsg('Divida as salas antes de gerar as provas.'); return }
+    setGerandoProvas(true)
+    setMsg('Gerando as provas…')
+    try {
+      baixarBlob(await zipProvas(await file.arrayBuffer(), linhas), 'provas-final.zip')
+      setMsg(`${linhas.length} provas. Em cada arquivo, ID, sala e nome ficam acima da imagem do DHPB.`)
+    } catch (err) {
+      setMsg(err?.message || 'Não foi possível gerar as provas.')
+    } finally {
+      setGerandoProvas(false)
+    }
+  }
+
   const dividir = async () => {
     if (!edicaoId || dividindo) return
     const resultado = dividirSalas(equipes, { salasMedio: Number(salasMedio), salasFund: Number(salasFund) })
@@ -628,6 +651,10 @@ function FinalContent() {
                   </button>
                   <button type='button' onClick={baixarCsv} className='px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer border border-[#82181A] text-[#82181A] hover:bg-red-50'>CSV para o Even3</button>
                   <button type='button' onClick={baixarCapas} className='px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer border border-[#82181A] text-[#82181A] hover:bg-red-50'>Capas da prova</button>
+                  <label className={`px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer border border-[#82181A] text-[#82181A] hover:bg-red-50 ${gerandoProvas ? 'opacity-50 pointer-events-none' : ''}`}>
+                    {gerandoProvas ? 'Gerando provas...' : 'Provas da final'}
+                    <input type='file' accept='.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document' className='hidden' onChange={gerarProvas} />
+                  </label>
                 </div>
                 {colisoes.length > 0 && (
                   <ul className='text-sm text-amber-800 bg-amber-50 rounded-xl p-4 space-y-1'>

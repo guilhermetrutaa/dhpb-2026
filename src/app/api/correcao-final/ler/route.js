@@ -7,16 +7,16 @@ import { CAMPOS, POSICOES, normalizarCodigo } from '@/lib/provaFinal'
 const MAX_CHARS = 4_000_000
 
 const CODIGOS = [
-  ...CHAVE.artistas.flatMap((a) => [a.foto, a.nome]),
+  ...CHAVE.artistas.map((a) => a.nome),
   ...CHAVE.conceitos.map((c) => c.codigo),
 ].join(', ')
 
 const PROMPT = `Você lê a foto ou o scan de UMA página de prova.
-Cada caixa tem um rótulo impresso ao lado: um número de 1 a 16 (lacunas do texto) ou A1 a A12 (anexo "elementos não utilizados").
-Dentro da caixa há adesivos colados. Cada adesivo tem um código impresso: F-XXX (foto de artista), N-XXX (nome de artista) ou C-XXX (conceito).
-Para cada caixa visível na página, informe os códigos dos adesivos dentro dela.
-Responda só JSON: {"posicoes": {"<rótulo>": {"foto": "F-XXX", "nome": "N-XXX", "conceito": "C-XXX"}}}.
-Omita o campo que não tem adesivo. Caixa vazia: {}. Não invente códigos nem rótulos que não estão na página.
+Cada caixa tem um rótulo impresso ao lado: um número de 1 a 16 (lacunas do texto) ou A1 a A12 (anexo "artistas e conceitos não utilizados").
+Dentro da caixa há um adesivo. O código impresso é N-XXX (nome de artista) ou C-XXX (conceito). Não há foto.
+Para cada caixa visível na página, informe o código do adesivo.
+Responda só JSON: {"posicoes": {"<rótulo>": {"codigo": "N-XXX"}}}.
+Caixa vazia: {}. Não invente códigos nem rótulos que não estão na página.
 Códigos que existem: ${CODIGOS}.`
 
 function extrairJson(texto) {

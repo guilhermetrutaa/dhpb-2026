@@ -18,9 +18,8 @@ const refCorrecao = (id) => doc(db, 'correcoes', 'final', 'correcoes', id)
 const refVeredito = (id) => doc(db, 'correcoes', 'final', 'vereditos', id)
 const PREFIXO_RASCUNHO = `correcao-final-rascunho:${RUBRICA_PROVA_FINAL}:`
 const chaveRascunho = (id, corretorId) => `${PREFIXO_RASCUNHO}${id}:${corretorId}`
-const ROTULO_ERRO = { associacao: 'Associação', lugar: 'Lugar errado', vazio: 'Vazio' }
-const PREFIXO = { foto: 'F-', nome: 'N-', conceito: 'C-' }
-const ROTULO_CAMPO = { foto: 'Foto', nome: 'Nome', conceito: 'Conceito' }
+const ROTULO_ERRO = { lugar: 'Lugar errado', vazio: 'Vazio' }
+const ROTULO_CAMPO = { codigo: 'Código' }
 
 async function comToken(url, init = {}) {
   const token = await auth.currentUser.getIdToken()
@@ -125,7 +124,7 @@ function LinhaPosicao({ posicao, valores, idx, esperado, invalidos, aoMudar }) {
           <span className="shrink-0 text-xs font-bold text-neutral-600 bg-neutral-100 border border-neutral-200 px-1.5 py-0.5 uppercase">Gabarito: {esperado}</span>
         )}
       </div>
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-3 max-w-xs">
         {CAMPOS.map((campo) => {
           const item = idx[normalizarCodigo(valores?.[campo])]
           const ruim = invalidos.some((i) => i.posicao === posicao && i.campo === campo)
@@ -135,7 +134,7 @@ function LinhaPosicao({ posicao, valores, idx, esperado, invalidos, aoMudar }) {
               <input
                 value={valores?.[campo] || ''}
                 onChange={(e) => aoMudar(posicao, campo, e.target.value)}
-                placeholder={`${PREFIXO[campo]}…`}
+                placeholder="N- ou C-"
                 aria-label={`${ROTULO_CAMPO[campo]} na ${posicao}`}
                 className={`w-full font-mono uppercase text-sm px-2 py-1.5 border rounded-none outline-none focus:border-[#82181A] focus:ring-1 focus:ring-[#82181A] ${
                   ruim ? 'bg-amber-100 border-amber-500' : 'bg-neutral-50 border-neutral-300'
@@ -287,7 +286,7 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
             <div className="flex items-end justify-between gap-2 border-b-2 border-neutral-300 pb-2 mb-4">
               <h3 className="text-base font-bold text-[#82181A] uppercase tracking-wide">Erros encontrados</h3>
               <span className="text-xs font-bold text-neutral-600 uppercase tabular-nums">
-                {contagem('associacao')} assoc. · {contagem('lugar')} lugar · {contagem('vazio')} vazio
+                {contagem('lugar')} lugar · {contagem('vazio')} vazio
               </span>
             </div>
             {resultado.erros.length ? (
