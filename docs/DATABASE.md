@@ -189,14 +189,14 @@ Escritas: 1 transação por envio (`salvarCorrecao`), 1 `setDoc` por veredito e,
 
 Conta do corretor: `users/{uid}` com `tipo: 'corretor'`, `nomeCompleto` e `email`. `nomeCompleto` é o que casa o acesso com um dos 7 corretores (`identificarCorretor` na página) e **é a aba**: o professor só vê e só escreve o que é dele (spec 046). A sessão revalida no Firebase Auth, não confia em `localStorage`.
 
-#### Prova final presencial (spec 065)
+#### Prova final presencial (specs 065 e 067)
 
 | Caminho | Campos | Descrição |
 |---|---|---|
-| `correcoes/final/correcoes/{equipeId}` | `equipeId`, `rubrica` (`prova-final-2026`), `q1` (`{ pontos, erros: [{ posicao, tipo, detalhe }], leitura: { [posicao]: { codigo? } }, corretorId, autor, em }`), `atualizadoEm` | Última correção da Questão 1. `posicao` = `1`…`16` (lacunas) ou `A1`…`A12` (anexo). Reenvio substitui |
-| `correcoes/final/vereditos/{equipeId}` | `equipeId`, `rubrica` (`prova-final-2026`), `questoes` (`{ q1: {...} }`), `status` (`fechado` \| `aguardando-questoes`), `notaFinal` (0–100 ou `null`), `atualizadoEm` | `fechado` só com todas as `QUESTOES_ATIVAS` (`src/lib/provaFinal.js`). Lido pelo "Encerrar correção" de `/admin/final` (`notaDoVeredito`) |
+| `correcoes/final/correcoes/{equipeId}` | `equipeId`, `rubrica` (`prova-final-2026`), `q1` (`{ pontos, erros, leitura, corretorId, autor, em }` — `pontos` 0–36), `q2` (`{ pontos, parteA: { artista, obra }, criterios: { [id]: nivel }, conceitos: 0–3, corretorId, autor, em }` — `pontos` 0–64), `atualizadoEm` | Um doc por equipe. `set` sem merge reescreve as duas questões juntas: reenviar uma não apaga a outra. `q1.leitura` usa posições `1`…`16` e `A1`…`A12` |
+| `correcoes/final/vereditos/{equipeId}` | `equipeId`, `rubrica` (`prova-final-2026`), `questoes` (`{ q1, q2 }`), `status` (`fechado` \| `aguardando-questoes`), `notaFinal` (0–100 ou `null`), `atualizadoEm` | `fechado` só com `q1` e `q2` (`QUESTOES_ATIVAS` em `src/lib/provaFinal.js`). `notaFinal` é a soma. Lido pelo "Encerrar correção" de `/admin/final` (`notaDoVeredito`) |
 
-Escrita: 1 `runTransaction` por envio em `/correcao-final` (os dois docs, `set` sem merge; com veredito fechado e pesos online = 15, também `equipes/{id}.notaProvaFinal`, `.diProvaFinal` e `.df` via `planoEncerrar`). `edicoes/{id}.notaFinalLiberada` (boolean, admin em `/admin/final`) controla se a `sala-de-equipe` mostra a prova no Df e o certificado de medalha. Leitura: `getDoc` da equipe e do veredito pelo ID da capa. Rascunho no `localStorage` (`correcao-final-rascunho:{rubrica}:{equipeId}:{corretorId}`). Os códigos dos adesivos e o gabarito não ficam no Firestore: estão em `src/app/api/correcao-final/chave.js` (só servidor).
+Escrita: 1 `runTransaction` por envio em `/correcao-final` (os dois docs, `set` sem merge, com `q1` e `q2` preservados; com veredito fechado e pesos online = 15, também `equipes/{id}.notaProvaFinal`, `.diProvaFinal` e `.df` via `planoEncerrar`). `edicoes/{id}.notaFinalLiberada` (boolean, admin em `/admin/final`) controla se a `sala-de-equipe` mostra a prova no Df e o certificado de medalha. Leitura: `getDoc` da equipe e do veredito pelo ID da capa. Duas queries `where('q1.corretorId','==',id)` e `where('q2.corretorId','==',id)`, cada uma com `limit(300)`, para a coluna "Corrigidas por mim". Rascunho no `localStorage` (`correcao-final-rascunho:…` na Q1, `correcao-final-q2:…` na Q2). Os códigos dos adesivos e o gabarito não ficam no Firestore: estão em `src/app/api/correcao-final/chave.js` (só servidor). A rubrica da Q2 está em `src/lib/criteriosFinal.js`.
 
 ---
 

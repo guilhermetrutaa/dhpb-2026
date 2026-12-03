@@ -8,7 +8,7 @@ import JSZip from 'jszip'
 import { db } from '@/lib/firebase'
 import { htmlTamanhos, indiceTamanhos } from '@/lib/tamanhosCamisa'
 import { planejarConvocacao, VAGAS_FINAL } from '@/lib/convocacaoFinal'
-import { agruparPorSala, colisoesSalas, csvCredencial, dividirSalas, grupoDe, numerosDoGrupo } from '@/lib/salasFinal'
+import { agruparPorSala, colisoesSalas, dividirSalas, grupoDe, htmlDivisaoSalas, numerosDoGrupo } from '@/lib/salasFinal'
 import { checarPesos, classificarFinal, notaDoVeredito, PESO_PROVA_FINAL, planoEncerrar, previaEncerrar } from '@/lib/encerrarFinal'
 import { pdfCapas, pdfCertificadoFinal } from '@/lib/finalPdf'
 import { zipProvas } from '@/lib/provasFinalDocx'
@@ -373,10 +373,10 @@ function FinalContent() {
     URL.revokeObjectURL(url)
   }
 
-  const baixarCsv = () => {
-    const { csv, semSala } = csvCredencial(equipes.filter((eq) => eq.id !== EQUIPE_EXCLUIDA_RANKING_ID))
-    baixarBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'credencial-final.csv')
-    setMsg(semSala ? 'CSV baixado. Algumas equipes ainda não têm sala; a coluna sala saiu vazia.' : 'CSV baixado. Importe no Even3.')
+  const baixarSalas = () => {
+    const lista = equipes.filter((eq) => eq.id !== EQUIPE_EXCLUIDA_RANKING_ID)
+    baixarBlob(new Blob([htmlDivisaoSalas(lista)], { type: 'text/html;charset=utf-8' }), 'salas-final.html')
+    setMsg('Lista de salas baixada. Abra salas-final.html no navegador.')
   }
 
   const baixarCapas = () => {
@@ -649,7 +649,7 @@ function FinalContent() {
                   <button type='button' onClick={dividir} disabled={dividindo} className='px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer bg-[#82181A] text-white hover:bg-[#631214] disabled:opacity-50'>
                     {dividindo ? 'Gravando...' : equipes.some((eq) => eq.salaFinal) ? 'Refazer divisão' : 'Dividir salas'}
                   </button>
-                  <button type='button' onClick={baixarCsv} className='px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer border border-[#82181A] text-[#82181A] hover:bg-red-50'>CSV para o Even3</button>
+                  <button type='button' onClick={baixarSalas} className='px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer border border-[#82181A] text-[#82181A] hover:bg-red-50'>Lista de salas</button>
                   <button type='button' onClick={baixarCapas} className='px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer border border-[#82181A] text-[#82181A] hover:bg-red-50'>Capas da prova</button>
                   <label className={`px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer border border-[#82181A] text-[#82181A] hover:bg-red-50 ${gerandoProvas ? 'opacity-50 pointer-events-none' : ''}`}>
                     {gerandoProvas ? 'Gerando provas...' : 'Provas da final'}
@@ -664,7 +664,7 @@ function FinalContent() {
                   </ul>
                 )}
                 <div className='border-t border-neutral-100 pt-4 space-y-3'>
-                  <p className='text-sm text-neutral-600'>A nota entra no Df (peso 16) quando o corretor envia a correção em <code>/correcao-final</code>, se a soma dos pesos das fases online for 15. Encerrar serve de conferência: só grava o que faltou e nunca soma duas vezes.</p>
+                  <p className='text-sm text-neutral-600'>A nota entra no Df (peso 16) quando as duas questões estão corrigidas em <code>/correcao-final</code>, se a soma dos pesos das fases online for 15. Encerrar serve de conferência: só grava o que faltou e nunca soma duas vezes.</p>
                   <div className='flex flex-wrap items-center gap-3 rounded-xl bg-neutral-50 border border-neutral-200 p-4'>
                     <p className='text-sm text-neutral-700 flex-1 min-w-60'>
                       {notaLiberada ? 'Liberada: as equipes veem a nota da prova, o Df com a prova e o certificado de medalha.' : 'Oculta: as equipes veem o Df sem a prova e nenhum certificado de medalha.'}

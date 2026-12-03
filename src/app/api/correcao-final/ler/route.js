@@ -1,23 +1,21 @@
 import { NextResponse } from 'next/server'
 import { CHAVE, autorizar } from '../chave.js'
-import { CAMPOS, POSICOES, normalizarCodigo } from '@/lib/provaFinal'
+import { indexarChave, normalizarCodigo } from '@/lib/provaFinal'
 
-// Uma página por chamada: o modelo de visão da Groq aceita poucas imagens por request
-// e o base64 inline tem teto de ~4 MB. O cliente reduz a imagem antes de enviar.
+// Uma página por chamada. O cliente reduz a imagem. 600 tokens cabem no teto gratuito
+// de saída (1000/min); 2048 fazia a Groq recusar o pedido.
 const MAX_CHARS = 4_000_000
+const MAX_TOKENS = 600
 
-const CODIGOS = [
-  ...CHAVE.artistas.map((a) => a.nome),
-  ...CHAVE.conceitos.map((c) => c.codigo),
-].join(', ')
-
-const PROMPT = `Você lê a foto ou o scan de UMA página de prova.
-Cada caixa tem um rótulo impresso ao lado: um número de 1 a 16 (lacunas do texto) ou A1 a A12 (anexo "artistas e conceitos não utilizados").
-Dentro da caixa há um adesivo. O código impresso é N-XXX (nome de artista) ou C-XXX (conceito). Não há foto.
-Para cada caixa visível na página, informe o código do adesivo.
-Responda só JSON: {"posicoes": {"<rótulo>": {"codigo": "N-XXX"}}}.
-Caixa vazia: {}. Não invente códigos nem rótulos que não estão na página.
-Códigos que existem: ${CODIGOS}.`
+const PROMPT = `Você lê UMA página escaneada da prova final do DHPB.
+As caixas não têm número impresso.
+Leia cada adesivo na ordem em que aparece, de cima para baixo e da esquerda para a direita.
+De cada adesivo copie só o código N-XXX ou C-XXX. Ignore o nome e o conceito.
+Caixa sem adesivo: string vazia, para não deslocar as seguintes.
+Se a página for o cabeçalho da questão 2, copie "Nome do artista" e "Obra analisada". Não transcreva a redação.
+Responda só JSON:
+{"codigos":["C-AXB","N-P46",""],"parteA":{"artista":"","obra":""}}
+Não invente código. Página sem adesivo: "codigos" vazio.`
 
 function extrairJson(texto) {
   const limpo = String(texto || '').replace(/<think>[\s\S]*?<\/think>/g, '')
@@ -26,19 +24,26 @@ function extrairJson(texto) {
   return ini >= 0 && fim > ini ? JSON.parse(limpo.slice(ini, fim + 1)) : {}
 }
 
+function textoCurto(s) {
+  return String(s || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+}
+
 function sanear(bruto) {
-  const posicoes = {}
-  const validas = new Set(POSICOES)
-  for (const [rotulo, campos] of Object.entries(bruto?.posicoes || {})) {
-    const posicao = String(rotulo).toUpperCase().replace(/\s+/g, '')
-    if (!validas.has(posicao) || !campos || typeof campos !== 'object') continue
-    posicoes[posicao] = {}
-    for (const campo of CAMPOS) {
-      const codigo = normalizarCodigo(campos[campo])
-      if (codigo) posicoes[posicao][campo] = codigo
-    }
+  const idx = indexarChave(CHAVE)
+  const codigos = []
+  const ignorados = []
+  const lista = Array.isArray(bruto?.codigos) ? bruto.codigos : []
+  for (const item of lista) {
+    const codigo = normalizarCodigo(typeof item === 'string' ? item : item?.codigo)
+    codigos.push(codigo)
+    if (codigo && !idx[codigo]) ignorados.push(codigo)
   }
-  return posicoes
+  const parteA = {}
+  const artista = textoCurto(bruto?.parteA?.artista)
+  const obra = textoCurto(bruto?.parteA?.obra)
+  if (artista) parteA.artista = artista
+  if (obra) parteA.obra = obra
+  return { codigos, parteA, ignorados }
 }
 
 export async function POST(req) {
@@ -60,7 +65,7 @@ export async function POST(req) {
       body: JSON.stringify({
         model: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b',
         temperature: 0,
-        max_completion_tokens: 2048,
+        max_completion_tokens: MAX_TOKENS,
         response_format: { type: 'json_object' },
         messages: [
           {
@@ -79,7 +84,13 @@ export async function POST(req) {
       return NextResponse.json({ erro: `A IA recusou a imagem (${res.status}). Preencha à mão.` }, { status: 502 })
     }
     const data = await res.json()
-    return NextResponse.json({ posicoes: sanear(extrairJson(data?.choices?.[0]?.message?.content)) })
+    let bruto = {}
+    try {
+      bruto = extrairJson(data?.choices?.[0]?.message?.content)
+    } catch {
+      return NextResponse.json({ codigos: [], parteA: {}, ignorados: [], aviso: 'A IA não devolveu um JSON legível.' })
+    }
+    return NextResponse.json(sanear(bruto))
   } catch (err) {
     console.error('[correcao-final/ler]', err)
     return NextResponse.json({ erro: 'A IA não conseguiu ler esta página. Preencha à mão.' }, { status: 502 })

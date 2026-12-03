@@ -73,7 +73,7 @@ Este documento registra problemas conhecidos, limitações técnicas e pontos de
 ### 1.14. Cartela da prova final com Zé Ramalho (spec 065)
 * **Localização:** `privado/cartela2.jpeg` × `privado/gabarito*.jpeg`; chave em `src/app/api/correcao-final/chave.js`.
 * **Descrição:** Zé Ramalho não aparece nas imagens do gabarito, mas fica na cartela e na chave (decisão de 30/11/2026). O anexo recebe 9 artistas + 3 conceitos e ocupa as 12 caixas. Se o gabarito oficial listar o anexo de outro jeito, ajustar `CHAVE` e `privado/codigos-figurinhas.md` juntos.
-* **Pendente da comissão:** o valor de `n` e o teto da Q1 (spec 065). Em 03/12/2026 a foto saiu: um adesivo por caixa (nome ou conceito). Lacuna vazia penaliza (`PEN.vazio`).
+* **Pendente da comissão:** nenhum valor de `n`. A spec 067 fechou o espelho: Questão 1 máxima 36 (1,5 por lacuna certa, 1 por item certo no anexo) e Questão 2 máxima 64. Em 03/12/2026 a foto saiu: um adesivo por caixa (nome ou conceito).
 
 ### 1.15. Regras do console para `correcoes/final/**` (spec 065)
 * **Localização:** console do Firebase → Firestore → Regras (não versionadas, ver 1.11).

@@ -5,10 +5,11 @@
 import { RUBRICA_PROVA_FINAL } from './encerrarFinal.js'
 import { round2 } from './recalcularPontuacao.js'
 
-// Provisórios até a comissão definir `n` e o teto (spec 065, "Pendências").
-export const TETO_Q1 = 100
-export const PEN = { lugar: 1, vazio: 1 }
-export const QUESTOES_ATIVAS = ['q1']
+// Espelho da spec 067: 16 lacunas × 1,5 + 12 itens do anexo × 1.
+export const TETO_Q1 = 36
+export const PT_LACUNA = 1.5
+export const PT_ANEXO = 1
+export const QUESTOES_ATIVAS = ['q1', 'q2']
 // ponytail: 1 correção fecha o veredito. Para banca em par, guardar a leitura por
 // corretor e fechar com `decidirVeredito` (src/lib/correcao.js).
 export const CORRECOES_POR_PROVA = 1
@@ -20,6 +21,64 @@ export const CAMPOS = ['codigo']
 
 export const normalizarCodigo = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^([FNC])/, '$1-')
 
+export function normalizarNome(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+/** Nome do artista ou conceito → código interno. Código impresso (N-/C-) não vale. Ambíguo devolve null. */
+export function codigoDoNome(chave, texto) {
+  const alvo = normalizarNome(texto)
+  if (alvo.length < 4) return null
+  const itens = []
+  for (const a of chave?.artistas || []) itens.push({ codigo: a.nome, nome: normalizarNome(a.rotulo) })
+  for (const c of chave?.conceitos || []) itens.push({ codigo: c.codigo, nome: normalizarNome(c.rotulo) })
+  const exatos = itens.filter((i) => i.nome === alvo)
+  if (exatos.length === 1) return exatos[0].codigo
+  if (exatos.length > 1) return null
+  const contidos = itens.filter((i) => i.nome.length >= 4 && (alvo.includes(i.nome) || i.nome.includes(alvo)))
+  return contidos.length === 1 ? contidos[0].codigo : null
+}
+
+/** Item do gabarito → código do adesivo (N- ou C-). */
+export function codigoDoItem(chave, id) {
+  const artista = (chave?.artistas || []).find((a) => a.id === id)
+  if (artista) return normalizarCodigo(artista.nome)
+  const conceito = (chave?.conceitos || []).find((c) => c.id === id)
+  if (conceito) return normalizarCodigo(conceito.codigo)
+  return ''
+}
+
+/** Códigos na ordem da página: o 1º vai na lacuna 1, o 17º em A1. Vazio ocupa a posição e não desloca o resto. */
+export function leituraPorOrdem(codigos) {
+  const leitura = {}
+  ;(codigos || []).forEach((codigo, i) => {
+    if (i >= POSICOES.length) return
+    const limpo = normalizarCodigo(codigo)
+    if (limpo) leitura[POSICOES[i]] = { codigo: limpo }
+  })
+  return leitura
+}
+
+function casarNome(lido, esperado) {
+  const a = normalizarNome(lido)
+  const b = normalizarNome(esperado)
+  if (a.length < 4 || b.length < 4) return false
+  return a === b || a.includes(b) || b.includes(a)
+}
+
+/** Só marca `true` quando a leitura bate com o portfólio. O resto fica para o professor. */
+export function sugerirParteA(lido, refs) {
+  const parteA = {}
+  if (casarNome(lido?.artista, refs?.artista)) parteA.artista = true
+  if (casarNome(lido?.obra, refs?.obra2) || casarNome(lido?.obra, refs?.obra3)) parteA.obra = true
+  return parteA
+}
+
 /** código → { id, rotulo } */
 export function indexarChave(chave) {
   const idx = {}
@@ -30,32 +89,43 @@ export function indexarChave(chave) {
 
 /**
  * `leitura` = { [posicao]: { codigo? } }. Um adesivo por caixa.
- * Devolve erros, pontos e os códigos que não existem na chave (bloqueiam o envio).
+ * Lacuna certa: +1,5. Anexo com item que não entra no texto: +1, uma vez por item.
+ * Códigos fora da chave bloqueiam o envio e não pontuam.
  */
-export function corrigirQ1(leitura, chave, { teto = TETO_Q1, pen = PEN } = {}) {
+export function corrigirQ1(leitura, chave) {
   const idx = indexarChave(chave)
   const gabarito = chave?.gabarito || {}
   const usados = new Set(Object.values(gabarito))
   const rotulo = Object.fromEntries(Object.values(idx).map((v) => [v.id, v.rotulo]))
   const erros = []
   const invalidos = []
+  const vistosAnexo = new Set()
+  let texto = 0
+  let anexo = 0
 
   for (const posicao of POSICOES) {
     const codigo = normalizarCodigo(leitura?.[posicao]?.codigo)
     const item = codigo ? idx[codigo] : null
     if (codigo && !item) invalidos.push({ posicao, campo: 'codigo', codigo })
 
+    const noAnexo = ANEXO.includes(posicao)
     const esperado = gabarito[posicao]
-    if (esperado) {
+    if (!noAnexo) {
+      if (!esperado) continue
       if (!item) erros.push({ posicao, tipo: 'vazio', detalhe: `esperado ${rotulo[esperado]}` })
       else if (item.id !== esperado) erros.push({ posicao, tipo: 'lugar', detalhe: `${item.rotulo} no lugar de ${rotulo[esperado]}` })
+      else texto += PT_LACUNA
     } else if (item && usados.has(item.id)) {
       erros.push({ posicao, tipo: 'lugar', detalhe: `${item.rotulo} no anexo, mas é usado no texto` })
+    } else if (item && vistosAnexo.has(item.id)) {
+      erros.push({ posicao, tipo: 'lugar', detalhe: `${item.rotulo} repetido no anexo` })
+    } else if (item) {
+      vistosAnexo.add(item.id)
+      anexo += PT_ANEXO
     }
   }
 
-  const desconto = erros.reduce((s, e) => s + (Number(pen[e.tipo]) || 0), 0)
-  return { erros, invalidos, pontos: round2(Math.max(0, teto - desconto)) }
+  return { erros, invalidos, texto: round2(texto), anexo: round2(anexo), pontos: round2(texto + anexo) }
 }
 
 /**

@@ -10,8 +10,9 @@ import { auth, db } from '@/lib/firebase'
 import { identificarCorretor } from '@/lib/correcao'
 import { EQUIPE_EXCLUIDA_RECALC_ID } from '@/lib/recalcularPontuacao'
 import { RUBRICA_PROVA_FINAL, checarPesos, planoEncerrar } from '@/lib/encerrarFinal'
-import { ANEXO, CAMPOS, LACUNAS, corrigirQ1, indexarChave, montarVeredito, normalizarCodigo } from '@/lib/provaFinal'
+import { ANEXO, CAMPOS, LACUNAS, TETO_Q1, codigoDoItem, corrigirQ1, indexarChave, leituraPorOrdem, montarVeredito, normalizarCodigo, sugerirParteA } from '@/lib/provaFinal'
 import { FUNDO_SRC } from '@/app/tarefas/viagem-no-tempo/config'
+import Questao2, { PREFIXO_Q2 } from './q2'
 
 const poppins = Poppins({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800', '900'] })
 const refCorrecao = (id) => doc(db, 'correcoes', 'final', 'correcoes', id)
@@ -29,20 +30,21 @@ async function comToken(url, init = {}) {
   return corpo
 }
 
-/** Reduz a foto no navegador: o base64 inline da Groq tem teto de ~4 MB. */
-async function reduzir(file, lado = 2000) {
+/** Reduz a foto no navegador. 1200 px chega para o nome impresso e gasta menos token. */
+async function reduzir(file, lado = 1200) {
   const bmp = await createImageBitmap(file)
   const k = Math.min(1, lado / Math.max(bmp.width, bmp.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bmp.width * k)
   canvas.height = Math.round(bmp.height * k)
   canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/jpeg', 0.85)
+  return canvas.toDataURL('image/jpeg', 0.7)
 }
 
-function mesclarLeituras(base, nova) {
+function mesclarParteA(base, nova) {
   const saida = { ...base }
-  for (const [posicao, campos] of Object.entries(nova || {})) saida[posicao] = { ...(saida[posicao] || {}), ...campos }
+  if (nova?.artista) saida.artista = nova.artista
+  if (nova?.obra) saida.obra = nova.obra
   return saida
 }
 
@@ -55,12 +57,15 @@ function lerRascunho(id, corretorId) {
 }
 
 function idsComRascunho(corretorId) {
-  const ids = []
+  const ids = new Set()
+  const sufixo = `:${corretorId}`
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)
-    if (k?.startsWith(PREFIXO_RASCUNHO) && k.endsWith(`:${corretorId}`)) ids.push(k.slice(PREFIXO_RASCUNHO.length, -corretorId.length - 1))
+    if (!k?.endsWith(sufixo)) continue
+    if (k.startsWith(PREFIXO_RASCUNHO)) ids.add(k.slice(PREFIXO_RASCUNHO.length, -sufixo.length))
+    if (k.startsWith(PREFIXO_Q2)) ids.add(k.slice(PREFIXO_Q2.length, -sufixo.length))
   }
-  return ids.sort()
+  return [...ids].sort()
 }
 
 function Titulo() {
@@ -78,7 +83,8 @@ function Titulo() {
   )
 }
 
-function Card({ id, nota, rascunho, aoAbrir }) {
+function Card({ id, notas, rascunho, aoAbrir }) {
+  const selo = [notas?.q1 != null && `Q1 ${notas.q1}`, notas?.q2 != null && `Q2 ${notas.q2}`].filter(Boolean).join(' · ')
   return (
     <button
       type="button"
@@ -89,11 +95,11 @@ function Card({ id, nota, rascunho, aoAbrir }) {
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-sm font-bold font-mono text-white leading-tight break-all">{id}</span>
-        {nota != null && (
-          <span className="shrink-0 text-[11px] font-bold bg-[#82181A] text-white px-2 py-0.5 rounded-none tabular-nums border border-[#540f11]">{nota}</span>
+        {selo && (
+          <span className="shrink-0 text-[11px] font-bold bg-[#82181A] text-white px-2 py-0.5 rounded-none tabular-nums border border-[#540f11]">{selo}</span>
         )}
       </div>
-      <div className="text-xs text-neutral-400 mt-1.5">{rascunho ? 'Rascunho neste navegador' : 'Questão 1 enviada'}</div>
+      <div className="text-xs text-neutral-400 mt-1.5">{rascunho ? 'Rascunho neste navegador' : 'Enviada'}</div>
     </button>
   )
 }
@@ -153,6 +159,9 @@ function LinhaPosicao({ posicao, valores, idx, esperado, invalidos, aoMudar }) {
 
 /** Modal da prova: páginas à esquerda, conferência e nota à direita (mesmo layout do portfólio). */
 function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
+  const [aba, setAba] = useState('q1')
+  const [parteALida, setParteALida] = useState(null)
+  const [parteASugerida, setParteASugerida] = useState(null)
   const [leitura, setLeitura] = useState(() => lerRascunho(equipe.id, corretor.id) || equipe.anterior?.questoes?.q1?.leitura || {})
   const [imagens, setImagens] = useState([])
   const [situacao, setSituacao] = useState('')
@@ -177,21 +186,40 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
     urls.current.push(...novas.map((n) => n.url))
     setImagens((atuais) => [...atuais, ...novas])
     setOcupado(true)
-    setSituacao(`Lendo ${files.length} página(s) com IA…`)
-    const respostas = await Promise.allSettled(
-      files.map(async (f) =>
-        comToken('/api/correcao-final/ler', {
+    let codigos = []
+    let parte = {}
+    const ignorados = []
+    const falhas = []
+    const avisos = []
+    for (const f of files) {
+      setSituacao(`Lendo ${f.name}…`)
+      try {
+        const corpo = await comToken('/api/correcao-final/ler', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ imagem: await reduzir(f) }),
         })
-      )
-    )
-    let lidas = {}
-    const falhas = []
-    respostas.forEach((r, i) => (r.status === 'fulfilled' ? (lidas = mesclarLeituras(lidas, r.value.posicoes)) : falhas.push(`${files[i].name}: ${r.reason?.message}`)))
-    setLeitura((atual) => mesclarLeituras(atual, lidas))
-    setSituacao(`${Object.keys(lidas).length} posição(ões) lidas pela IA. Confira cada uma com a prova.${falhas.length ? ` Falhas: ${falhas.join(' · ')}` : ''}`)
+        codigos = codigos.concat(corpo.codigos || [])
+        parte = mesclarParteA(parte, corpo.parteA)
+        ignorados.push(...(corpo.ignorados || []))
+        if (corpo.aviso) avisos.push(`${f.name}: ${corpo.aviso}`)
+      } catch (err) {
+        falhas.push(`${f.name}: ${err.message}`)
+      }
+    }
+    const sugestao = sugerirParteA(parte, equipe)
+    setLeitura(leituraPorOrdem(codigos))
+    if (parte.artista || parte.obra) setParteALida(parte)
+    if (sugestao.artista || sugestao.obra) setParteASugerida(sugestao)
+    const marcas = [sugestao.artista && 'artista', sugestao.obra && 'obra'].filter(Boolean)
+    const trechos = [`${codigos.filter(Boolean).length} código(s) na ordem da prova, da lacuna 1 ao anexo`]
+    if (ignorados.length) trechos.push(`Fora da chave: ${ignorados.join(', ')}`)
+    if (parte.artista || parte.obra) {
+      trechos.push(marcas.length ? `Parte A marcada: ${marcas.join(' e ')}. Confira na questão 2.` : 'Parte A lida, sem correspondência segura com o portfólio. Marque na questão 2.')
+    }
+    if (avisos.length) trechos.push(avisos.join(' · '))
+    if (falhas.length) trechos.push(`Falhas: ${falhas.join(' · ')}`)
+    setSituacao(trechos.join(' '))
     setOcupado(false)
   }
 
@@ -209,22 +237,63 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
         .filter(([, c]) => Object.keys(c).length)
     )
     const q1 = { pontos: resultado.pontos, erros: resultado.erros, leitura: limpa, corretorId: corretor.id, autor: sessao.email || sessao.uid, em: new Date().toISOString() }
+    const chave = chaveRascunho(equipe.id, corretor.id)
+    const copia = localStorage.getItem(chave)
+    localStorage.removeItem(chave)
     try {
-      await aoEnviar(equipe, q1)
-      localStorage.removeItem(chaveRascunho(equipe.id, corretor.id))
+      await aoEnviar(equipe, 'q1', q1)
     } catch (err) {
+      if (copia) localStorage.setItem(chave, copia)
       setSituacao(`Falha ao enviar: ${err.message}`)
       setOcupado(false)
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#000000cc] flex">
+    <div className="fixed inset-0 z-50 bg-[#000000cc] flex flex-col">
+      <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-[#1a1a1a] border-b border-[#333]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-mono text-sm font-bold text-white truncate">{equipe.id}</span>
+          {['q1', 'q2'].map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setAba(id)}
+              className={`px-3 py-1.5 text-xs font-bold uppercase rounded-none border cursor-pointer transition-none ${
+                aba === id ? 'bg-[#82181A] border-[#540f11] text-white' : 'bg-[#242424] border-[#444] text-neutral-300 hover:bg-[#333]'
+              }`}
+            >
+              {id === 'q1' ? 'Questão 1' : 'Questão 2'}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={aoFechar}
+          aria-label="Fechar"
+          className="shrink-0 bg-[#242424] border border-[#444] text-white hover:bg-[#333] cursor-pointer text-xl font-bold leading-none px-3 py-1 rounded-none transition-none"
+        >
+          ✕
+        </button>
+      </div>
+      {aba === 'q2' ? (
+        <div className="flex-1 min-h-0 flex">
+          <Questao2
+            equipe={equipe}
+            corretor={corretor}
+            sessao={sessao}
+            sugerida={parteASugerida}
+            lida={parteALida}
+            aoEnviar={(q2) => aoEnviar(equipe, 'q2', q2)}
+          />
+        </div>
+      ) : (
+      <div className="flex-1 min-h-0 flex">
       <div className="w-1/2 min-w-0 border-r border-neutral-300 bg-white flex flex-col">
         <header className="px-5 py-4 border-b-2 border-neutral-300 flex items-center justify-between gap-4 shrink-0">
           <div className="min-w-0">
             <h2 className="text-xl font-bold text-neutral-900 uppercase">Páginas da prova</h2>
-            <p className="text-sm font-medium text-neutral-600 mt-1">Lacunas 1–16 e anexo A1–A12. Uma foto por página.</p>
+            <p className="text-sm font-medium text-neutral-600 mt-1">Páginas em ordem. O 1º código lido entra na lacuna 1.</p>
           </div>
           <label
             className={`shrink-0 bg-white border border-[#82181A] text-[#82181A] hover:bg-[#82181A] hover:text-white text-xs font-bold uppercase px-3 py-2 rounded-none transition-none ${
@@ -248,7 +317,7 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
         <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-neutral-50">
           {!imagens.length && (
             <div className="h-full min-h-60 flex items-center justify-center border-2 border-dashed border-neutral-300 text-sm text-neutral-500 text-center px-6">
-              Envie as fotos ou o scan das páginas. A IA preenche os códigos e você confere ao lado.
+              Envie as páginas na ordem da prova. Cada adesivo entra pelo código, da lacuna 1 até o anexo. A folha da questão 2 traz o artista e a obra. A redação não precisa ir.
             </div>
           )}
           {imagens.map((img) => (
@@ -262,16 +331,8 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
         <header className="px-5 py-4 border-b-2 border-neutral-300 flex items-start justify-between gap-4 shrink-0 bg-white">
           <div className="min-w-0">
             <h2 className="text-xl font-bold font-mono text-neutral-900 truncate">{equipe.id}</h2>
-            <p className="text-sm font-medium text-neutral-600 mt-1">Questão 1 · adesivos</p>
+            <p className="text-sm font-medium text-neutral-600 mt-1">Questão 1 · adesivos · máx. {TETO_Q1}</p>
           </div>
-          <button
-            type="button"
-            onClick={aoFechar}
-            aria-label="Fechar"
-            className="shrink-0 bg-neutral-200 border border-neutral-300 text-neutral-700 hover:bg-neutral-800 hover:text-white cursor-pointer text-xl font-bold leading-none px-3 py-1 rounded-none transition-none"
-          >
-            ✕
-          </button>
         </header>
 
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-8">
@@ -309,7 +370,7 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
             </div>
             <ul className="space-y-4">
               {LACUNAS.map((p) => (
-                <LinhaPosicao key={p} posicao={p} valores={leitura[p]} idx={idx} esperado={rotuloDe[chave.gabarito[p]]} invalidos={resultado.invalidos} aoMudar={mudar} />
+                <LinhaPosicao key={p} posicao={p} valores={leitura[p]} idx={idx} esperado={[codigoDoItem(chave, chave.gabarito[p]), rotuloDe[chave.gabarito[p]]].filter(Boolean).join(' · ')} invalidos={resultado.invalidos} aoMudar={mudar} />
               ))}
             </ul>
           </section>
@@ -330,10 +391,11 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
         <footer className="px-5 py-4 border-t-2 border-neutral-300 shrink-0 flex items-center justify-between gap-4 bg-white">
           <div>
             <div className="text-2xl font-black text-[#82181A] tabular-nums">
-              {resultado.pontos} <span className="text-sm font-bold text-neutral-400">pts na Q1</span>
+              {resultado.pontos} <span className="text-sm font-bold text-neutral-400">/ {TETO_Q1}</span>
             </div>
             <div className="text-xs font-medium text-neutral-500 uppercase mt-1">
-              {resultado.invalidos.length > 0 ? `${resultado.invalidos.length} código(s) desconhecido(s): corrija ou apague` : `${resultado.erros.length} erro(s)`}
+              {resultado.texto} no texto · {resultado.anexo} no anexo
+              {resultado.invalidos.length > 0 ? ` · ${resultado.invalidos.length} código(s) desconhecido(s)` : ''}
             </div>
           </div>
           <button
@@ -346,6 +408,8 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
           </button>
         </footer>
       </div>
+      </div>
+      )}
     </div>
   )
 }
@@ -363,8 +427,14 @@ function Board({ corretor, sessao }) {
 
   useEffect(() => {
     comToken('/api/correcao-final/chave').then(setChave).catch((e) => setErro(e.message))
-    getDocs(query(collection(db, 'correcoes', 'final', 'correcoes'), where('q1.corretorId', '==', corretor.id), limit(300)))
-      .then((snap) => setCorrigidas(Object.fromEntries(snap.docs.map((d) => [d.id, d.data().q1?.pontos]))))
+    const fila = (campo) => getDocs(query(collection(db, 'correcoes', 'final', 'correcoes'), where(campo, '==', corretor.id), limit(300)))
+    Promise.all([fila('q1.corretorId'), fila('q2.corretorId')])
+      .then(([q1, q2]) => {
+        const mapa = {}
+        q1.docs.forEach((d) => { mapa[d.id] = { q1: d.data().q1?.pontos } })
+        q2.docs.forEach((d) => { mapa[d.id] = { ...(mapa[d.id] || {}), q2: d.data().q2?.pontos } })
+        setCorrigidas(mapa)
+      })
       .catch((e) => console.error('[correcao-final] corrigidas:', e))
   }, [corretor.id])
 
@@ -380,8 +450,17 @@ function Board({ corretor, sessao }) {
         setErro(`“${id}” não é ID de equipe finalista. Confira a capa.`)
         return
       }
+      const dados = eq.data()
+      const portfolio = dados.portfolio || {}
       const v = ver.exists() ? ver.data() : null
-      setAberta({ id, edicaoId: eq.data().edicaoId, anterior: v?.rubrica === RUBRICA_PROVA_FINAL ? v : null })
+      setAberta({
+        id,
+        edicaoId: dados.edicaoId,
+        artista: portfolio.nomeArtista || '',
+        obra2: portfolio.tituloObra2 || '',
+        obra3: portfolio.tituloObra3 || '',
+        anterior: v?.rubrica === RUBRICA_PROVA_FINAL ? v : null,
+      })
       setIdDigitado('')
     } catch (err) {
       setErro(`Não foi possível abrir: ${err.message}`)
@@ -390,8 +469,8 @@ function Board({ corretor, sessao }) {
     }
   }, [abrindo])
 
-  /** Grava correção + veredito e, com o veredito fechado, soma a nota no `df` (oculta até o admin liberar). */
-  const enviar = useCallback(async (equipe, q1) => {
+  /** Grava a questão sem apagar a outra. O `df` só muda quando o veredito fecha (Q1 e Q2). */
+  const enviar = useCallback(async (equipe, questao, dados) => {
     let gate = pesosPorEdicao[equipe.edicaoId]
     if (!gate && equipe.edicaoId) {
       const fases = await getDocs(query(collection(db, 'edicoes', equipe.edicaoId, 'fases'), limit(20)))
@@ -402,10 +481,17 @@ function Board({ corretor, sessao }) {
     let somou = null
     await runTransaction(db, async (tx) => {
       const equipeRef = doc(db, 'equipes', equipe.id)
+      const correcaoRef = refCorrecao(equipe.id)
       const vSnap = await tx.get(refVeredito(equipe.id))
+      const cSnap = await tx.get(correcaoRef)
       const eqSnap = await tx.get(equipeRef)
-      veredito = montarVeredito(vSnap.exists() ? vSnap.data() : null, equipe.id, 'q1', q1)
-      tx.set(refCorrecao(equipe.id), { equipeId: equipe.id, rubrica: RUBRICA_PROVA_FINAL, q1, atualizadoEm: q1.em })
+      const anterior = cSnap.exists() && cSnap.data().rubrica === RUBRICA_PROVA_FINAL ? cSnap.data() : {}
+      veredito = montarVeredito(vSnap.exists() ? vSnap.data() : null, equipe.id, questao, dados)
+      const docCorrecao = { equipeId: equipe.id, rubrica: RUBRICA_PROVA_FINAL, atualizadoEm: dados.em }
+      if (anterior.q1) docCorrecao.q1 = anterior.q1
+      if (anterior.q2) docCorrecao.q2 = anterior.q2
+      docCorrecao[questao] = dados
+      tx.set(correcaoRef, docCorrecao)
       tx.set(refVeredito(equipe.id), veredito)
       if (veredito.status !== 'fechado' || !gate?.ok || !eqSnap.exists()) return
       const plano = planoEncerrar({ id: eqSnap.id, ...eqSnap.data() }, veredito.notaFinal, gate.pesoProva)
@@ -413,19 +499,20 @@ function Board({ corretor, sessao }) {
       if (plano.mudou) tx.update(equipeRef, { notaProvaFinal: plano.notaProvaFinal, diProvaFinal: plano.diProvaFinal, df: plano.dfNovo })
       somou = plano
     })
-    setCorrigidas((atual) => ({ ...atual, [equipe.id]: q1.pontos }))
-    setRascunhos((atual) => atual.filter((id) => id !== equipe.id))
+    const rotulo = questao === 'q1' ? 'Q1' : 'Q2'
+    setCorrigidas((atual) => ({ ...atual, [equipe.id]: { ...(atual[equipe.id] || {}), [questao]: dados.pontos } }))
+    setRascunhos(idsComRascunho(corretor.id))
     setAberta(null)
     setAviso(
       veredito.status !== 'fechado'
-        ? `${equipe.id}: Q1 = ${q1.pontos}. O veredito fecha quando as outras questões forem corrigidas.`
+        ? `${equipe.id}: ${rotulo} = ${dados.pontos}. O veredito fecha quando a outra questão for corrigida.`
         : somou
-          ? `${equipe.id}: Q1 = ${q1.pontos}. Nota somada ao desempenho da equipe (oculta até a liberação do admin).`
+          ? `${equipe.id}: nota ${veredito.notaFinal}. Somada ao desempenho (oculta até a liberação do admin).`
           : gate && !gate.ok
-            ? `${equipe.id}: Q1 = ${q1.pontos}. A soma dos pesos das fases é ${gate.soma}, não 15: a nota não entrou no desempenho. Avise o admin.`
-            : `${equipe.id}: Q1 = ${q1.pontos}. Correção salva (equipe de teste não soma no desempenho).`
+            ? `${equipe.id}: nota ${veredito.notaFinal}. A soma dos pesos das fases é ${gate.soma}, não 15: a nota não entrou no desempenho. Avise o admin.`
+            : `${equipe.id}: nota ${veredito.notaFinal}. Correção salva (equipe de teste não soma no desempenho).`
     )
-  }, [pesosPorEdicao])
+  }, [pesosPorEdicao, corretor.id])
 
   const fecharProva = () => {
     setRascunhos(idsComRascunho(corretor.id))
@@ -467,7 +554,7 @@ function Board({ corretor, sessao }) {
                 <span className="px-5 py-3 -mb-px border-t-2 border-x border-t-[#82181A] border-x-[#333] border-b border-b-transparent bg-[#111] text-xs font-bold uppercase tracking-wide text-white">
                   {corretor.nome}
                 </span>
-                <span className="text-xs text-neutral-500 truncate">Questão 1 · adesivos · a equipe é identificada só pelo ID da capa</span>
+                <span className="text-xs text-neutral-500 truncate">Questões 1 e 2 · a equipe é identificada só pelo ID da capa</span>
               </div>
               <span className="shrink-0 text-xs text-neutral-500 tabular-nums">{idsCorrigidas.length} prova(s) corrigida(s)</span>
             </nav>
@@ -502,7 +589,7 @@ function Board({ corretor, sessao }) {
                     </button>
                   </form>
                   <p className="text-xs text-neutral-500 leading-relaxed px-1">
-                    Digite o ID, envie as fotos das páginas e confira o que a IA leu. Erros e nota são calculados na hora.
+                    Digite o ID e envie o scan na ordem da prova. Cada código de adesivo ocupa a lacuna seguinte, a partir da 1. A parte A da questão 2 só entra quando bate com o portfólio.
                   </p>
                 </Coluna>
 
@@ -511,7 +598,7 @@ function Board({ corretor, sessao }) {
                 </Coluna>
 
                 <Coluna titulo="Corrigidas por mim" total={idsCorrigidas.length} vazio={!idsCorrigidas.length && 'Nenhuma corrigida'}>
-                  {idsCorrigidas.map((id) => <Card key={id} id={id} nota={corrigidas[id]} aoAbrir={abrir} />)}
+                  {idsCorrigidas.map((id) => <Card key={id} id={id} notas={corrigidas[id]} aoAbrir={abrir} />)}
                 </Coluna>
               </div>
             )}

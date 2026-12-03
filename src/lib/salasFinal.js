@@ -112,33 +112,67 @@ export function colisoesSalas(equipes) {
   return [...grupos.values()].filter((g) => g.ids.length > 1).sort((a, b) => a.numero - b.numero || b.ids.length - a.ids.length)
 }
 
-function celula(valor) {
-  const s = String(valor ?? '')
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+function escHtml(valor) {
+  return String(valor ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
-export function csvCredencial(equipes) {
-  const linhas = [['nome', 'email', 'papel', 'equipeId', 'equipe', 'escola', 'modalidade', 'sala', 'acessoProva']]
-  let semSala = false
-  for (const eq of equipes || []) {
-    const sala = eq?.salaFinal?.numero ?? ''
-    if (!sala) semSala = true
-    for (const m of eq?.membros || []) {
-      if (m?.status !== 'ativo') continue
-      linhas.push([
-        m.nome,
-        m.email,
-        m.papel,
-        eq.id,
-        eq.nome,
-        eq.escola,
-        eq.modalidade,
-        sala,
-        m.papel === 'professor_orientador' ? 'nao' : 'sim',
-      ].map(celula))
-    }
-  }
-  return { csv: `\uFEFF${linhas.map((l) => l.join(',')).join('\r\n')}`, semSala }
+const ROTULO_GRUPO = { medio: 'Ensino médio', fundamental: 'Ensino fundamental' }
+
+export function htmlDivisaoSalas(equipes) {
+  const lista = equipes || []
+  const secoes = agruparPorSala(lista).map((bloco) => {
+    const titulo = bloco.numero
+      ? `Sala ${bloco.numero}${ROTULO_GRUPO[bloco.grupo] ? ` · ${ROTULO_GRUPO[bloco.grupo]}` : ''}`
+      : 'Sem sala'
+    const linhas = bloco.equipes.map((eq) =>
+      `<tr><td>${escHtml(eq.nome)}</td><td>${escHtml(eq.id)}</td><td>${escHtml(eq.escola)}</td></tr>`
+    ).join('\n')
+    const n = bloco.equipes.length
+    return `<h2>${escHtml(titulo)} · ${n} ${n === 1 ? 'equipe' : 'equipes'}</h2>
+<table>
+<thead><tr><th>Equipe</th><th>ID</th><th>Escola</th></tr></thead>
+<tbody>
+${linhas}
+</tbody>
+</table>`
+  }).join('\n')
+  const indice = lista
+    .slice()
+    .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt') || String(a.id).localeCompare(String(b.id)))
+    .map((eq) => `<tr><td>${escHtml(eq.nome)}</td><td>${escHtml(eq.id)}</td><td>${eq.salaFinal?.numero ? escHtml(eq.salaFinal.numero) : '—'}</td></tr>`)
+    .join('\n')
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Salas da final</title>
+<style>
+  body { font-family: sans-serif; margin: 32px; color: #111; }
+  h1, h2 { color: #82181A; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 16px; margin-top: 28px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  th, td { border: 1px solid #ccc; padding: 8px 10px; text-align: left; }
+  th { background: #82181A; color: #fff; }
+  td:nth-child(2) { font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<h1>Divisão de salas — final</h1>
+${secoes}
+<h2>Nomes e IDs</h2>
+<table>
+<thead><tr><th>Equipe</th><th>ID</th><th>Sala</th></tr></thead>
+<tbody>
+${indice}
+</tbody>
+</table>
+</body>
+</html>`
 }
 
 if (process.env.NODE_ENV !== 'production') {
@@ -166,16 +200,6 @@ if (process.env.NODE_ENV !== 'production') {
   if (dividirSalas(equipes, { salasMedio: 0, salasFund: 1 }).erro !== 'Ensino médio precisa de ao menos 1 sala.') {
     throw new Error('Médio sem sala tem de falhar.')
   }
-  const csv = csvCredencial([{
-    id: 'a1', nome: 'Alfa', escola: 'Escola A', modalidade: 'medio', salaFinal: { numero: 2 },
-    membros: [
-      { status: 'ativo', nome: 'Ana', email: 'ana@x.com', papel: 'aluno' },
-      { status: 'ativo', nome: 'Prof', email: 'p@x.com', papel: 'professor_orientador' },
-      { status: 'inativo', nome: 'Fora', email: 'f@x.com', papel: 'aluno' },
-    ],
-  }])
-  if (!csv.csv.includes('ana@x.com') || !csv.csv.includes(',sim') || !csv.csv.includes(',nao')) throw new Error('CSV separa estudante e professor.')
-  if (csv.csv.includes('Fora')) throw new Error('Membro inativo fica de fora do CSV.')
   const grupos = agruparPorSala([
     { id: 'z', nome: 'Zeta', salaFinal: { numero: 2, grupo: 'medio' } },
     { id: 'a', nome: 'Alfa', salaFinal: { numero: 2, grupo: 'medio' } },
@@ -184,4 +208,17 @@ if (process.env.NODE_ENV !== 'production') {
   ])
   if (grupos.map((g) => g.numero).join() !== '1,2,0') throw new Error('Salas em ordem, sem sala no fim.')
   if (grupos[1].equipes.map((e) => e.nome).join() !== 'Alfa,Zeta') throw new Error('Dentro da sala, ordem alfabética.')
+  const html = htmlDivisaoSalas([
+    { id: 'z', nome: 'Zeta', escola: 'Escola Z', salaFinal: { numero: 2, grupo: 'medio' } },
+    { id: 'a', nome: 'Alfa & Cia', escola: 'Escola A', salaFinal: { numero: 2, grupo: 'medio' } },
+    { id: 's', nome: 'Sem', escola: 'Escola S' },
+  ])
+  const sala2 = html.indexOf('Sala 2')
+  const nomes = html.indexOf('Nomes e IDs')
+  if (sala2 < 0 || nomes < sala2) throw new Error('HTML lista salas antes do índice de nomes.')
+  const trecho = html.slice(sala2, nomes)
+  const alfa = trecho.indexOf('Alfa &amp; Cia')
+  const zeta = trecho.indexOf('Zeta')
+  if (alfa < 0 || zeta < 0 || alfa > zeta) throw new Error('Dentro da sala no HTML, ordem alfabética.')
+  if (!html.includes('>s</td>') || !html.includes('Sem sala')) throw new Error('Equipe sem sala entra no HTML com o ID.')
 }
