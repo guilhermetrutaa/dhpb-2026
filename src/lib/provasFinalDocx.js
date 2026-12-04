@@ -1,30 +1,24 @@
 import JSZip from 'jszip'
 
 const NS_HDR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/header'
-const NS_SETTINGS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings'
 const CT_HDR = 'application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml'
-const CT_SETTINGS = 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml'
 
 const escapar = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-function paragrafo({ id, sala, nome }) {
+function bloco(texto) {
   const rpr = '<w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>'
-  const run = (inner) => `<w:r>${rpr}${inner}</w:r>`
-  // ponytail: PAGE interno sem resultado. O texto visível é o nome; o Word apaga nas outras páginas ao abrir.
-  const rotulo = escapar(`EQUIPE ${nome ?? ''}`)
-  const instr = escapar(` = 2 "EQUIPE ${String(nome ?? '').replace(/"/g, "'")}" ""`)
-  const campo = [
-    run('<w:fldChar w:fldCharType="begin" w:dirty="true"/>'),
-    run('<w:instrText xml:space="preserve"> IF </w:instrText>'),
-    run('<w:fldChar w:fldCharType="begin"/>'),
-    run('<w:instrText xml:space="preserve"> PAGE </w:instrText>'),
-    run('<w:fldChar w:fldCharType="end"/>'),
-    run(`<w:instrText xml:space="preserve">${instr}</w:instrText>`),
-    run('<w:fldChar w:fldCharType="separate"/>'),
-    run(`<w:t xml:space="preserve">${rotulo}</w:t>`),
-    run('<w:fldChar w:fldCharType="end"/>'),
-  ].join('')
-  return `<w:p><w:pPr><w:spacing w:before="0" w:after="160"/><w:jc w:val="center"/>${rpr}</w:pPr>${run(`<w:t xml:space="preserve">${escapar(`ID ${id}    SALA ${sala}`)}</w:t>`)}${run('<w:br/>')}${campo}</w:p>`
+  return `<w:p><w:pPr><w:spacing w:before="0" w:after="160"/><w:jc w:val="center"/>${rpr}</w:pPr><w:r>${rpr}<w:t xml:space="preserve">${escapar(texto)}</w:t></w:r></w:p>`
+}
+
+function paragrafo({ id, sala }) {
+  return bloco(`ID ${id}    SALA ${sala}`)
+}
+
+function nomeNaCapa(xml, nome) {
+  const desenho = xml.indexOf('<w:drawing')
+  const p = desenho >= 0 ? Math.max(xml.lastIndexOf('<w:p ', desenho), xml.lastIndexOf('<w:p>', desenho)) : -1
+  if (p < 0) throw new Error('O layout não tem a imagem do DHPB.')
+  return xml.slice(0, p) + bloco(`EQUIPE ${nome ?? ''}`) + xml.slice(p)
 }
 
 function cabecalhoNovo(p) {
@@ -126,7 +120,7 @@ function mapSect(xml, fn) {
   return { xml: out, n }
 }
 
-/** Cabeçalho com ID e sala a partir da 2ª página. O nome da equipe só na 2ª. A 1ª fica sem esse bloco. */
+/** Nome da equipe acima da imagem, só na 1ª página. ID e sala no cabeçalho a partir da 2ª. */
 export function aplicarIdentificacao(brutos, linha) {
   const p = paragrafo(linha)
   let rels = texto(brutos['word/_rels/document.xml.rels'])
@@ -138,6 +132,7 @@ export function aplicarIdentificacao(brutos, linha) {
   if (!xml.includes('xmlns:r=')) {
     xml = xml.replace('<w:document', '<w:document xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
   }
+  xml = nomeNaCapa(xml, linha.nome)
   const edit = {}
   const ja = new Set()
   const nomes = () => new Set([...Object.keys(brutos), ...Object.keys(edit)])
@@ -205,19 +200,6 @@ export function aplicarIdentificacao(brutos, linha) {
     return folga(atual)
   })
   if (!n) throw new Error('O layout não tem seção de página.')
-  const settings = texto(brutos['word/settings.xml'])
-  if (settings) {
-    if (!settings.includes('<w:updateFields') && settings.includes('</w:settings>')) {
-      edit['word/settings.xml'] = settings.replace('</w:settings>', '<w:updateFields w:val="true"/></w:settings>')
-    }
-  } else {
-    edit['word/settings.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:updateFields w:val="true"/></w:settings>'
-    const id = proximoRid(rels)
-    rels = rels.replace('</Relationships>', `<Relationship Id="${id}" Type="${NS_SETTINGS}" Target="settings.xml"/></Relationships>`)
-    if (!types.includes('PartName="/word/settings.xml"')) {
-      types = types.replace('</Types>', `<Override PartName="/word/settings.xml" ContentType="${CT_SETTINGS}"/></Types>`)
-    }
-  }
   edit['word/document.xml'] = xml2
   edit['word/_rels/document.xml.rels'] = rels
   edit['[Content_Types].xml'] = types
