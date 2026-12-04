@@ -10,18 +10,18 @@ const escapar = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt
 function paragrafo({ id, sala, nome }) {
   const rpr = '<w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>'
   const run = (inner) => `<w:r>${rpr}${inner}</w:r>`
-  // ponytail: nome só na pág. 2 via IF PAGE. Sem recalcular campo, o nome não aparece.
+  // ponytail: PAGE interno sem resultado. O texto visível é o nome; o Word apaga nas outras páginas ao abrir.
+  const rotulo = escapar(`EQUIPE ${nome ?? ''}`)
   const instr = escapar(` = 2 "EQUIPE ${String(nome ?? '').replace(/"/g, "'")}" ""`)
   const campo = [
     run('<w:fldChar w:fldCharType="begin" w:dirty="true"/>'),
     run('<w:instrText xml:space="preserve"> IF </w:instrText>'),
     run('<w:fldChar w:fldCharType="begin"/>'),
     run('<w:instrText xml:space="preserve"> PAGE </w:instrText>'),
-    run('<w:fldChar w:fldCharType="separate"/>'),
-    run('<w:t>1</w:t>'),
     run('<w:fldChar w:fldCharType="end"/>'),
     run(`<w:instrText xml:space="preserve">${instr}</w:instrText>`),
     run('<w:fldChar w:fldCharType="separate"/>'),
+    run(`<w:t xml:space="preserve">${rotulo}</w:t>`),
     run('<w:fldChar w:fldCharType="end"/>'),
   ].join('')
   return `<w:p><w:pPr><w:spacing w:before="0" w:after="160"/><w:jc w:val="center"/>${rpr}</w:pPr>${run(`<w:t xml:space="preserve">${escapar(`ID ${id}    SALA ${sala}`)}</w:t>`)}${run('<w:br/>')}${campo}</w:p>`
