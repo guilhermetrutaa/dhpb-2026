@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/scripts/kyocera-watcher/node_modules
 /.pnp
 .pnp.*
 .yarn/*
@@ -33,6 +34,9 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!scripts/kyocera-watcher/.env.example
+scripts/kyocera-watcher/.prova-teste.pdf
+scripts/kyocera-watcher/previa.pdf
 
 # vercel
 .vercel

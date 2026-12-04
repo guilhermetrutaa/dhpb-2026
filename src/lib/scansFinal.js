@@ -1,0 +1,16 @@
+export {
+  ID_RE,
+  MAX_BYTES,
+  validarId,
+  idDoArquivo,
+  chaveOk,
+  novoPublicId,
+  publicIdConfere,
+  assinarCloudinary,
+  urlRaw,
+  cabecalhoPdf,
+  temEof,
+  passoEstavel,
+  lerMascara,
+  tamanhoOk,
+} from '../../scripts/kyocera-watcher/regras.js'

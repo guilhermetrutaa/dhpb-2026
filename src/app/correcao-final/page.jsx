@@ -164,6 +164,7 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
   const [parteASugerida, setParteASugerida] = useState(null)
   const [leitura, setLeitura] = useState(() => lerRascunho(equipe.id, corretor.id) || equipe.anterior?.questoes?.q1?.leitura || {})
   const [imagens, setImagens] = useState([])
+  const [pdfUrl, setPdfUrl] = useState('')
   const [situacao, setSituacao] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const urls = useRef([])
@@ -174,6 +175,14 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
   }, [leitura, equipe.id, corretor.id])
 
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), [])
+
+  useEffect(() => {
+    let vivo = true
+    comToken(`/api/correcao-final/scans?id=${encodeURIComponent(equipe.id)}`)
+      .then((corpo) => { if (vivo && corpo.url) setPdfUrl(corpo.url) })
+      .catch((err) => { if (vivo && err.message !== 'Sem scan desta prova.') setSituacao(err.message) })
+    return () => { vivo = false }
+  }, [equipe.id])
 
   const idx = useMemo(() => indexarChave(chave), [chave])
   const rotuloDe = useMemo(() => Object.fromEntries(Object.values(idx).map((v) => [v.id, v.rotulo])), [idx])
@@ -315,7 +324,10 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
           </label>
         </header>
         <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-neutral-50">
-          {!imagens.length && (
+          {pdfUrl && (
+            <iframe title={`Prova ${equipe.id}`} src={pdfUrl} className="w-full min-h-[70vh] border border-neutral-300 bg-white" />
+          )}
+          {!imagens.length && !pdfUrl && (
             <div className="h-full min-h-60 flex items-center justify-center border-2 border-dashed border-neutral-300 text-sm text-neutral-500 text-center px-6">
               Envie as páginas na ordem da prova. Cada adesivo entra pelo código, da lacuna 1 até o anexo. A folha da questão 2 traz o artista e a obra. A redação não precisa ir.
             </div>

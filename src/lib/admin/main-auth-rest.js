@@ -55,7 +55,7 @@ const gerarJWT = async (sa) => {
 
 let _cache = null
 
-const getAccessToken = async () => {
+export const getAccessToken = async () => {
   if (_cache && _cache.expira > Date.now()) return _cache
   const sa = carregarMainServiceAccount()
   const jwt = await gerarJWT(sa)
