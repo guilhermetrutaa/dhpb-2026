@@ -29,6 +29,7 @@ Este documento relaciona todos os serviços e APIs externas integradas à plataf
   * Todas as imagens entregues na visualização passam por `@/lib/cloudinary` (`optimizeCloudinaryUrl`), injetando `f_auto,q_auto,c_limit,w_820` (ou `w_640` para prévias).
 * **Limitações do Plano Free:**
   * 25 créditos mensais compartilhados (1 crédito = 1 GB de banda OU 1 GB de storage OU 1.000 transformações). A compressão por URL protege a cota mensal.
+  * Upload raw de no máximo 10 MB. O scan da prova final (spec 069) sobe o PDF já tarjado direto do PC, com assinatura curta (`CLOUDINARY_API_KEY` + `CLOUDINARY_API_SECRET`). A rota recusa arquivo maior.
 
 ---
 
@@ -85,6 +86,9 @@ Este documento relaciona todos os serviços e APIs externas integradas à plataf
 | `GROQ_VISION_MODEL` | Server Only | Opcional | Modelo de visão da `/correcao-final` (`qwen/qwen3.8-27b` default, spec 065) |
 | `PROVA_FINAL_LIBERA_EM` | Server Only | Opcional | ISO de quando a correção da final aceita sessão (default `2026-12-05T12:00:00-03:00`). Não abre o gabarito. |
 | `PROVA_FINAL_GABARITO` | Server Only | Opcional | `1` entrega a chave em `GET /api/correcao-final/chave`. Sem isso a rota responde 403 (decisão de 30/11/2026). |
+| `SCAN_INGEST_KEY` | Server Only | Opcional | Header `x-api-key` do PC que sobe o scan da prova final. Sem ela, `POST /api/correcao-final/scans` responde 401. |
+| `CLOUDINARY_API_KEY` | Server Only | Opcional | Assina o upload raw do scan. Não usar o preset unsigned. |
+| `CLOUDINARY_API_SECRET` | Server Only | Opcional | Segredo da assinatura Cloudinary do scan. Nunca `NEXT_PUBLIC_`. |
 | `TELEGRAM_BOT_TOKEN` | Server Only | Sim | Token do bot do Telegram de suporte |
 | `TELEGRAM_CHAT_ID` | Server Only | Sim | ID do grupo/chat receptor das notificações |
 | `NEXT_PUBLIC_SITE_URL` | Client / Server | Sim | URL base do site em produção |
