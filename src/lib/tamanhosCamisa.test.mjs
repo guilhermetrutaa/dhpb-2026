@@ -12,6 +12,7 @@ const html = htmlTamanhos([
   {
     nome: 'Equipe <A>',
     escola: 'Escola X',
+    salaFinal: { numero: 3 },
     presencaFinalConfirmada: true,
     membros: [
       { uid: '1', nome: 'Ana', papel: 'aluno', status: 'ativo' },
@@ -31,6 +32,11 @@ assert.ok(html.includes('Ana'))
 assert.ok(html.includes('>M<'))
 assert.ok(html.includes('Escola X'))
 assert.ok(html.includes('Equipe &lt;A&gt;'))
+const sala3 = html.indexOf('<h2>Sala 3</h2>')
+const semSala = html.indexOf('<h2>Sem sala</h2>')
+const equipeA = html.indexOf('Equipe &lt;A&gt;')
+const bia = html.indexOf('Bia')
+assert.ok(sala3 >= 0 && sala3 < equipeA && equipeA < semSala && semSala < bia)
 assert.ok(!html.includes('Nao'))
 assert.ok(!html.includes('Inativo'))
 assert.ok(html.includes('Bia'))

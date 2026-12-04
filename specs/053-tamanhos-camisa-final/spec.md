@@ -51,7 +51,7 @@ Não altera: pontuação (`ni`/`di`/`df`), `aprovadoAte`, `membro-index`, confir
 - [x] Com presença e sem envio: botão abre o formulário (nome da equipe + P/M/G/GG por membro ativo, professor incluso).
 - [x] Envio grava `tamanhosCamisa` uma vez. Botão vira **Tamanhos enviados** e não reabre.
 - [x] Segundo envio (clique duplo ou outro membro) não sobrescreve.
-- [x] `/admin/final`: tamanho ao lado do membro, selo enviado/pendente, **Baixar tamanhos** (HTML com tabela e totais) só das equipes com presença confirmada.
+- [x] `/admin/final`: tamanho ao lado do membro, selo enviado/pendente, **Baixar tamanhos** (HTML agrupado por sala, com totais) só das equipes com presença confirmada.
 - [x] Cota Spark: nenhuma query nova sem filtro no path do participante
 - [x] `npm run build` código 0
 - [x] Docs em `/docs` atualizados (schema)
