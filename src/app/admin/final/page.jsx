@@ -402,7 +402,7 @@ function FinalContent() {
     setMsg('Gerando as provas…')
     try {
       baixarBlob(await zipProvas(await file.arrayBuffer(), linhas), 'provas-final.zip')
-      setMsg(`${linhas.length} provas. Da 2ª página em diante, ID, sala e nome ficam no topo.`)
+      setMsg(`${linhas.length} provas. Da 2ª página em diante, ID e sala ficam no topo. O nome da equipe só na 2ª página.`)
     } catch (err) {
       setMsg(err?.message || 'Não foi possível gerar as provas.')
     } finally {

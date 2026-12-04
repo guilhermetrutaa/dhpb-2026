@@ -8,7 +8,7 @@
 
 ## Problema / valor
 
-Na correção, uma folha solta precisa dizer de qual equipe é a prova. O botão "Provas da final" grava ID, sala e nome no topo de cada página, menos na primeira.
+Na correção, uma folha solta precisa dizer de qual equipe é a prova. O botão "Provas da final" grava ID e sala no topo de cada página, menos na primeira. O nome da equipe fica só na 2ª página.
 
 ## Atores
 
@@ -25,7 +25,7 @@ Não altera capas, salas, correção, `aprovadoAte`, ranking nem `membro-index`.
 
 | Regra | No código hoje | Depois desta spec |
 |---|---|---|
-| Identificação no .docx | Um bloco (ID, sala, nome) acima da primeira imagem | 1ª página sem esse bloco. Da 2ª em diante, o mesmo bloco no cabeçalho |
+| Identificação no .docx | Um bloco (ID, sala, nome) acima da primeira imagem | 1ª página sem esse bloco. Da 2ª em diante, cabeçalho com ID e sala. Nome só na 2ª página |
 | Arquivo | Um .docx por equipe, pasta `sala-NN` | Igual |
 
 ## Firestore
@@ -44,7 +44,7 @@ Não altera capas, salas, correção, `aprovadoAte`, ranking nem `membro-index`.
 
 ## Critérios de aceite
 
-- [x] Da 2ª página em diante, cabeçalho com ID, sala e nome em Courier 11 pt
+- [x] Da 2ª página em diante, cabeçalho com ID e sala em Courier 11 pt. Nome da equipe só na 2ª página
 - [x] 1ª página sem ID, nome e sala
 - [x] Cota Spark: nenhuma query nova
 - [x] `npm run build` código 0
