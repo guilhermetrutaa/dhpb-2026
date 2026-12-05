@@ -57,5 +57,7 @@ assert.ok(html.includes('https://obra.example/3'))
 assert.ok(html.includes('Fontes diferentes'))
 assert.ok(html.includes('rascunho'))
 assert.ok(html.includes('>Sem<'))
+assert.ok(html.includes('<th>Nota</th>'))
+assert.ok(html.includes('aria-label="Nota de Alfa &amp; Cia"'))
 
 console.log('levantamentoPortfolio ok')

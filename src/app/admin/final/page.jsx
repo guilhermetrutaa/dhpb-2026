@@ -630,6 +630,7 @@ function FinalContent() {
             <div className='flex items-center gap-4'>
               <Image src="/logo.svg" width={44} height={44} alt="Logo" />
               <h1 className='text-lg font-bold text-[#82181A]'>Final — Manual e Presenças</h1>
+              <a href="/admin/notas-final" className="text-sm font-semibold text-[#82181A] underline">Notas por sala</a>
             </div>
             <button onClick={() => router.push('/admin/dashboard')} className='border border-neutral-300 text-neutral-500 px-5 py-2 rounded-lg text-sm font-semibold hover:bg-neutral-100 transition-all cursor-pointer'>Voltar</button>
           </div>

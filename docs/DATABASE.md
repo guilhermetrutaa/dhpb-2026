@@ -52,6 +52,8 @@ Documento: `edicoes/{edicaoId}`
 | `autorizacaoViagemUrl` | string (opcional) | Spec 051: URL do Word de autorização de viagem (Cloudinary), enviado em `/admin/final`. A Sala de Equipe mostra o download só com `presencaFinalConfirmada` |
 | `resultadoFinalPublicado` | boolean (opcional) | Spec 050: só `true` libera o encaminhamento (FINALISTA / não classificado) na Sala de Equipe. Ausente ou `false` = ninguém vê, mesmo com a Fase 4 `finalizada` |
 | `salasFinalPlano` | object (opcional) | Spec 064: `{ medio, fundamental }`, quantas salas cada grupo usa. A soma é no máximo 12 |
+| `notaFinalLiberada` | boolean (opcional) | Admin em `/admin/final`: se a Sala de Equipe mostra a prova no Df |
+| `notasSala` | map (opcional) | Spec 073: `{ [equipeId]: number }` notas da final lançadas em `/admin/notas-final` (tempo real). Não altera `df` |
 | `createdAt` | string (ISO) | Timestamp de criação |
 
 #### Subcoleção `edicoes/{edicaoId}/fases/{faseId}`
