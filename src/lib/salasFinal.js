@@ -84,6 +84,20 @@ export function numerosDoGrupo(plano, grupo) {
   return Array.from({ length: y }, (_, i) => x + 1 + i)
 }
 
+export function pendentesPorSala(equipes, ocupados) {
+  const fora = new Set(ocupados || [])
+  const mapa = new Map([1, 2, 3, 4].map((n) => [n, []]))
+  for (const eq of equipes || []) {
+    const sala = Number(eq?.sala ?? eq?.salaFinal?.numero) || 0
+    if (!sala || fora.has(eq.id)) continue
+    if (!mapa.has(sala)) mapa.set(sala, [])
+    mapa.get(sala).push(eq.id)
+  }
+  return [...mapa.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([sala, ids]) => ({ sala, ids: ids.sort() }))
+}
+
 export function agruparPorSala(equipes) {
   const porNumero = new Map()
   for (const eq of equipes || []) {
@@ -221,4 +235,10 @@ if (process.env.NODE_ENV !== 'production') {
   const zeta = trecho.indexOf('Zeta')
   if (alfa < 0 || zeta < 0 || alfa > zeta) throw new Error('Dentro da sala no HTML, ordem alfabética.')
   if (!html.includes('>s</td>') || !html.includes('Sem sala')) throw new Error('Equipe sem sala entra no HTML com o ID.')
+  const cols = pendentesPorSala(
+    [{ id: 'a', sala: 1 }, { id: 'b', sala: 1 }, { id: 'c', sala: 5 }],
+    ['b'],
+  )
+  if (cols.map((c) => c.sala).join() !== '1,2,3,4,5') throw new Error('Salas 1 a 4 ficam, e a sala com pendência também.')
+  if (cols[0].ids.join() !== 'a' || cols[4].ids.join() !== 'c') throw new Error('Rascunho ou correção sai da sala.')
 }

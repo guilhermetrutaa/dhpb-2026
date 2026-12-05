@@ -8,6 +8,7 @@ import JSZip from 'jszip'
 import { db } from '@/lib/firebase'
 import { htmlTamanhos, indiceTamanhos } from '@/lib/tamanhosCamisa'
 import { pdfChamada, pdfPresencaSalas } from '@/lib/chamadaFinal'
+import { htmlLevantamentoPortfolio } from '@/lib/levantamentoPortfolio'
 import { planejarConvocacao, VAGAS_FINAL } from '@/lib/convocacaoFinal'
 import { agruparPorSala, colisoesSalas, dividirSalas, grupoDe, htmlDivisaoSalas, numerosDoGrupo } from '@/lib/salasFinal'
 import { checarPesos, classificarFinal, notaDoVeredito, PESO_PROVA_FINAL, planoEncerrar, previaEncerrar } from '@/lib/encerrarFinal'
@@ -601,6 +602,18 @@ function FinalContent() {
     setMsg('Lista de chamada baixada em PDF. Professores em faixas A–E, F–J e assim por diante.')
   }
 
+  const baixarPortfolio = () => {
+    const lista = equipes.filter((eq) => eq.id !== EQUIPE_EXCLUIDA_RANKING_ID)
+    const blob = new Blob([htmlLevantamentoPortfolio(lista)], { type: 'text/html;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'portfolios-finalistas.html'
+    a.click()
+    URL.revokeObjectURL(url)
+    setMsg('Levantamento dos portfólios baixado. Abra portfolios-finalistas.html no navegador.')
+  }
+
   const baixarPresencaSalas = () => {
     const lista = equipes.filter((eq) => eq.id !== EQUIPE_EXCLUIDA_RANKING_ID)
     pdfPresencaSalas(lista).save('lista-presenca-salas-final.pdf')
@@ -838,6 +851,7 @@ function FinalContent() {
                     <button type='button' onClick={() => setAgrupado((v) => !v)} className='text-xs border border-[#82181A] text-[#82181A] px-3 py-1 rounded-full font-semibold cursor-pointer hover:bg-red-50'>{agrupado ? 'Lista alfabética' : 'Agrupar por sala'}</button>
                     <button type='button' onClick={baixarTamanhos} className='text-xs bg-[#82181A] text-white px-3 py-1 rounded-full font-semibold cursor-pointer hover:bg-[#631214]'>Baixar tamanhos</button>
                     <button type='button' onClick={baixarChamada} className='text-xs border border-[#82181A] text-[#82181A] px-3 py-1 rounded-full font-semibold cursor-pointer hover:bg-red-50'>Baixar chamada</button>
+                    <button type='button' onClick={baixarPortfolio} className='text-xs bg-[#82181A] text-white px-3 py-1 rounded-full font-semibold cursor-pointer hover:bg-[#631214]'>Baixar portfólios</button>
                     <button type='button' onClick={baixarPresencaSalas} className='text-xs border border-[#82181A] text-[#82181A] px-3 py-1 rounded-full font-semibold cursor-pointer hover:bg-red-50'>Baixar presença por sala</button>
                   </div>
                 </div>
