@@ -212,7 +212,7 @@ function Titulo() {
   )
 }
 
-function Card({ id, notas, rascunho, sala, aoAbrir }) {
+function Card({ id, nome, notas, rascunho, sala, aoAbrir }) {
   const selo = [notas?.q1 != null && `Q1 ${notas.q1}`, notas?.q2 != null && `Q2 ${notas.q2}`].filter(Boolean).join(' · ')
   return (
     <button
@@ -223,11 +223,12 @@ function Card({ id, notas, rascunho, sala, aoAbrir }) {
       } hover:bg-[#2a2a2a] transition-none px-3 py-3 cursor-pointer`}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-sm font-bold font-mono text-white leading-tight break-all">{id}</span>
+        <span className="text-sm font-bold text-white leading-tight break-words">{nome || id}</span>
         {selo && (
           <span className="shrink-0 text-[11px] font-bold bg-[#82181A] text-white px-2 py-0.5 rounded-none tabular-nums border border-[#540f11]">{selo}</span>
         )}
       </div>
+      <div className="text-xs font-mono text-neutral-500 mt-1 break-all">{id}</div>
       <div className="text-xs text-neutral-400 mt-1.5">{[sala ? `Sala ${sala}` : '', rascunho ? 'Rascunho neste navegador' : notas ? 'Enviada' : 'Pendente'].filter(Boolean).join(' · ')}</div>
     </button>
   )
@@ -768,6 +769,7 @@ function Board({ corretor, sessao }) {
   const equipesFila = fila?.equipes || []
   const terceirasFila = fila?.terceiras || []
   const salaDe = (id) => (fila?.equipes || []).find((eq) => eq.id === id)?.sala || (fila?.terceiras || []).find((eq) => eq.id === id)?.sala
+  const nomeDe = (id) => (fila?.equipes || []).find((eq) => eq.id === id)?.nome || (fila?.terceiras || []).find((eq) => eq.id === id)?.nome
 
   return (
     <div className={`${poppins.className} min-h-screen bg-cover bg-center bg-fixed text-white`} style={{ backgroundImage: `url(${FUNDO_SRC})` }}>
@@ -814,26 +816,31 @@ function Board({ corretor, sessao }) {
               <p className="m-5 sm:m-7 bg-[#242424] border border-[#333] text-neutral-400 text-sm px-4 py-3 rounded-none font-medium">Carregando a chave…</p>
             ) : (
               <div className="flex-1 min-h-0 flex gap-4 p-5 sm:p-7 overflow-x-auto bg-[#111]">
-                <Coluna titulo={`Salas ${corretor.salas[0]} a ${corretor.salas.at(-1)}`} total={fila ? equipesFila.length : undefined} vazio={fila && !equipesFila.length && 'Nenhuma prova nestas salas'}>
-                  {equipesFila.map((eq) => (
-                    <Card key={eq.id} id={eq.id} sala={eq.sala} notas={corrigidas[eq.id]} rascunho={!corrigidas[eq.id] && emRascunho.has(eq.id)} aoAbrir={abrir} />
-                  ))}
-                  {!fila && <p className="text-xs font-bold uppercase text-neutral-600 text-center py-8">Carregando salas…</p>}
-                </Coluna>
+                {(corretor.salas || []).map((sala) => {
+                  const daSala = equipesFila.filter((eq) => Number(eq.sala) === Number(sala))
+                  return (
+                    <Coluna key={sala} titulo={`Sala ${sala}`} total={fila ? daSala.length : undefined} vazio={fila && !daSala.length && 'Nenhuma prova'}>
+                      {daSala.map((eq) => (
+                        <Card key={eq.id} id={eq.id} nome={eq.nome} sala={eq.sala} notas={corrigidas[eq.id]} rascunho={!corrigidas[eq.id] && emRascunho.has(eq.id)} aoAbrir={abrir} />
+                      ))}
+                      {!fila && <p className="text-xs font-bold uppercase text-neutral-600 text-center py-8">Carregando salas…</p>}
+                    </Coluna>
+                  )
+                })}
 
                 <Coluna titulo="Terceira correção" total={fila ? terceirasFila.length : 0} vazio={fila && !terceirasFila.length && 'Nenhuma divergência'}>
                   {terceirasFila.map((eq) => (
-                    <Card key={eq.id} id={eq.id} sala={eq.sala} aoAbrir={abrir} />
+                    <Card key={eq.id} id={eq.id} nome={nomeDe(eq.id) || eq.nome} sala={eq.sala} aoAbrir={abrir} />
                   ))}
                 </Coluna>
 
                 <Coluna titulo="Rascunhos" total={rascunhosVisiveis.length} vazio={!rascunhosVisiveis.length && 'Nenhum rascunho'}>
-                  {rascunhosVisiveis.map((id) => <Card key={id} id={id} rascunho aoAbrir={abrir} />)}
+                  {rascunhosVisiveis.map((id) => <Card key={id} id={id} nome={nomeDe(id)} rascunho aoAbrir={abrir} />)}
                 </Coluna>
 
                 <Coluna titulo="Enviados" total={enviados.length} vazio={!enviados.length && 'Nenhum envio'}>
                   {enviados.map((id) => (
-                    <Card key={id} id={id} sala={salaDe(id)} notas={corrigidas[id]} aoAbrir={abrir} />
+                    <Card key={id} id={id} nome={nomeDe(id)} sala={salaDe(id)} notas={corrigidas[id]} aoAbrir={abrir} />
                   ))}
                 </Coluna>
               </div>

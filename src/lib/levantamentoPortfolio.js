@@ -74,6 +74,7 @@ export function htmlLevantamentoPortfolio(equipes) {
         ? `<div class="aviso">Fontes diferentes: ${esc(lev.fontes.map((f) => f.chave).join(', '))}</div>`
         : (!lev.status ? '' : lev.status !== 'entregue' ? `<div class="aviso">${esc(lev.status)}</div>` : '')
       return `<tr>
+<td>${celula(eq.nome)}</td>
 <td class="id">${esc(eq.id)}</td>
 <td>${celula(lev.ficha.artista)}${aviso}</td>
 <td>${celula(lev.ficha.obra2)}</td>
@@ -82,7 +83,7 @@ export function htmlLevantamentoPortfolio(equipes) {
     }).join('\n')
     return `<h2>${titulo}</h2>
 <table>
-<thead><tr><th>ID</th><th>Artista</th><th>Obra representativa</th><th>Obra sob análise</th></tr></thead>
+<thead><tr><th>Equipe</th><th>ID</th><th>Artista</th><th>Obra representativa</th><th>Obra sob análise</th></tr></thead>
 <tbody>
 ${linhas}
 </tbody>
@@ -107,7 +108,7 @@ ${linhas}
 </head>
 <body>
 <h1>Portfólios das equipes finalistas</h1>
-<p>Artista e obras saem da entrega do portfólio. Obra representativa é o título da seção 2. Obra sob análise é o título da seção 3. A ordem dentro da sala segue o nome da equipe, sem imprimir o nome.</p>
+<p>Artista e obras saem da entrega do portfólio. Obra representativa é o título da seção 2. Obra sob análise é o título da seção 3. Dentro de cada sala, as equipes estão em ordem alfabética.</p>
 ${secoes}
 </body>
 </html>`
