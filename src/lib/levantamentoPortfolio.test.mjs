@@ -1,5 +1,5 @@
 import assert from 'node:assert'
-import { htmlLevantamentoPortfolio, levantamentoPortfolio } from './levantamentoPortfolio.js'
+import { linhasLevantamento, levantamentoPortfolio, pdfLevantamentoPortfolio } from './levantamentoPortfolio.js'
 
 const entrega = {
   status: 'entregue',
@@ -31,7 +31,7 @@ const divergente = levantamentoPortfolio({
 assert.equal(divergente.divergente, true)
 assert.equal(divergente.ficha.artista, 'Ana')
 
-const html = htmlLevantamentoPortfolio([
+const linhas = linhasLevantamento([
   eq,
   { id: 'z', nome: 'Zeta', salaFinal: { numero: 1 }, respostas: { tarefa_x: { status: 'rascunho', portfolio: { nomeArtista: 'Zé' } } } },
   { id: 's', nome: 'Sem', respostas: {} },
@@ -45,19 +45,18 @@ const html = htmlLevantamentoPortfolio([
     },
   },
 ])
-const sala1 = html.indexOf('<h2>Sala 1</h2>')
-const sala2 = html.indexOf('<h2>Sala 2</h2>')
-const sem = html.indexOf('<h2>Sem sala</h2>')
-assert.ok(sala1 < html.indexOf('Zeta') && html.indexOf('Zeta') < sala2)
-assert.ok(sala2 < html.indexOf('Alfa &amp; Cia') && html.indexOf('Alfa &amp; Cia') < html.indexOf('Duas') && html.indexOf('Duas') < sem)
-assert.ok(html.includes('abc&lt;1&gt;'))
-assert.ok(html.includes('Cátia de França'))
-assert.ok(html.includes('Canção'))
-assert.ok(html.includes('https://obra.example/3'))
-assert.ok(html.includes('Fontes diferentes'))
-assert.ok(html.includes('rascunho'))
-assert.ok(html.includes('>Sem<'))
-assert.ok(html.includes('<th>Nota</th>'))
-assert.ok(html.includes('aria-label="Nota de Alfa &amp; Cia"'))
+assert.deepEqual(linhas.map((b) => b.titulo), ['Sala 1', 'Sala 2', 'Sem sala'])
+assert.deepEqual(linhas[0].equipes.map((e) => e.nome), ['Zeta'])
+assert.equal(linhas[0].equipes[0].aviso, 'rascunho')
+assert.deepEqual(linhas[1].equipes.map((e) => e.nome), ['Alfa & Cia', 'Duas'])
+assert.equal(linhas[1].equipes[0].artista, 'Cátia de França')
+assert.equal(linhas[1].equipes[0].obra2, 'Canção')
+assert.equal(linhas[1].equipes[0].obra3, 'https://obra.example/3')
+assert.match(linhas[1].equipes[1].aviso, /Fontes diferentes/)
+assert.equal(linhas[2].equipes[0].nome, 'Sem')
+
+const pdf = pdfLevantamentoPortfolio([eq, { id: 'z', nome: 'Zeta', salaFinal: { numero: 1 } }])
+assert.ok(pdf.getNumberOfPages() >= 2)
+assert.ok(pdf.output('arraybuffer').byteLength > 100)
 
 console.log('levantamentoPortfolio ok')

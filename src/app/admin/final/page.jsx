@@ -8,7 +8,7 @@ import JSZip from 'jszip'
 import { db } from '@/lib/firebase'
 import { htmlTamanhos, indiceTamanhos } from '@/lib/tamanhosCamisa'
 import { pdfChamada, pdfPresencaSalas } from '@/lib/chamadaFinal'
-import { htmlLevantamentoPortfolio } from '@/lib/levantamentoPortfolio'
+import { pdfLevantamentoPortfolio } from '@/lib/levantamentoPortfolio'
 import { planejarConvocacao, VAGAS_FINAL } from '@/lib/convocacaoFinal'
 import { agruparPorSala, colisoesSalas, dividirSalas, grupoDe, htmlDivisaoSalas, numerosDoGrupo } from '@/lib/salasFinal'
 import { checarPesos, classificarFinal, notaDoVeredito, PESO_PROVA_FINAL, planoEncerrar, previaEncerrar } from '@/lib/encerrarFinal'
@@ -604,14 +604,8 @@ function FinalContent() {
 
   const baixarPortfolio = () => {
     const lista = equipes.filter((eq) => eq.id !== EQUIPE_EXCLUIDA_RANKING_ID)
-    const blob = new Blob([htmlLevantamentoPortfolio(lista)], { type: 'text/html;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'portfolios-finalistas.html'
-    a.click()
-    URL.revokeObjectURL(url)
-    setMsg('Levantamento dos portfólios baixado. Abra portfolios-finalistas.html no navegador.')
+    pdfLevantamentoPortfolio(lista).save('portfolios-finalistas.pdf')
+    setMsg('Levantamento dos portfólios baixado em PDF. Notas 1, 2 e 3 para até três professores.')
   }
 
   const baixarPresencaSalas = () => {
