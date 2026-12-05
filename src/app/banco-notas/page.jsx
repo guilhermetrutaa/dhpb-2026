@@ -17,7 +17,7 @@ import {
 } from 'firebase/firestore'
 
 import { auth, db } from '@/lib/firebase'
-import { AVALIADORES, LIMIAR_DIVERGENCIA, notaCorretores, vereditoVisual } from '@/lib/provaVisual'
+import { AVALIADORES, notaCorretores, vereditoVisual } from '@/lib/provaVisual'
 import { checarPesos, planoEncerrar } from '@/lib/encerrarFinal'
 import { EQUIPE_EXCLUIDA_RECALC_ID } from '@/lib/recalcularPontuacao'
 
@@ -28,13 +28,10 @@ function Area() {
   const [equipes, setEquipes] = useState([])
   const [resultados, setResultados] = useState({})
   const [profs, setProfs] = useState({})
-  const [terceiras, setTerceiras] = useState({})
   const [pesos, setPesos] = useState({})
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const [ocupado, setOcupado] = useState('')
-  const [modal, setModal] = useState(null)
-  const [terceiraDraft, setTerceiraDraft] = useState('')
 
   useEffect(() => onAuthStateChanged(auth, async (u) => {
     try {
@@ -93,20 +90,18 @@ function Area() {
     const profBruto = profs[eq.id] ?? r.notaProfessores
     const temProf = !(profBruto == null || profBruto === '')
     const notaProf = temProf ? Number(profBruto) || 0 : null
-    const notaT = Number(terceiras[eq.id] ?? r.notaTerceira)
-    const ver = vereditoVisual(notaA, temProf ? notaProf : null, Number.isFinite(notaT) ? notaT : undefined)
+    const ver = vereditoVisual(notaA, temProf ? notaProf : null)
     return {
       ...eq,
       notas,
       notaA,
       notaProf: temProf ? notaProf : '',
       temProf,
-      notaT: Number.isFinite(notaT) ? notaT : '',
       ver,
       prevista: ver.notaFinal,
       publicado: !!r.publicado,
     }
-  }), [equipes, resultados, profs, terceiras])
+  }), [equipes, resultados, profs])
 
   async function garantirPesos(edicaoId) {
     if (!edicaoId) return { ok: false, soma: '?' }
@@ -130,23 +125,9 @@ function Area() {
       },
       { merge: true },
     )
-    if (notaProf == null) return
-    const linha = linhas.find((l) => l.id === id)
-    const notaA = linha?.notaA ?? 0
-    const ver = vereditoVisual(notaA, notaProf, Number(terceiras[id] ?? resultados[id]?.notaTerceira))
-    if (ver.precisaTerceira) {
-      setTerceiraDraft(String(terceiras[id] ?? resultados[id]?.notaTerceira ?? ''))
-      setModal({
-        id,
-        nome: linha?.nome || id,
-        notaA,
-        notaProf,
-        diff: ver.diff,
-      })
-    }
   }
 
-  async function gravarPublicacao(linha, nota, notaTerceira) {
+  async function gravarPublicacao(linha, nota) {
     setErro('')
     setAviso('')
     setOcupado(linha.id)
@@ -157,7 +138,7 @@ function Area() {
         const resRef = doc(db, 'correcoes', 'visual', 'resultados', linha.id)
         const eqSnap = await tx.get(eqRef)
         if (!eqSnap.exists()) throw new Error('Equipe sumiu.')
-        const payload = {
+        tx.set(resRef, {
           equipeId: linha.id,
           notaGuilherme: linha.notas.guilherme,
           notaArthur: linha.notas.arthur,
@@ -165,17 +146,12 @@ function Area() {
           notaDafne: linha.notas.dafne,
           notaCorretores: linha.notaA,
           notaProfessores: linha.temProf ? linha.notaProf : null,
+          notaQ1: linha.notaA,
+          notaQ2: linha.temProf ? linha.notaProf : null,
           notaFinal: nota,
           publicado: true,
           publicadoEm: new Date().toISOString(),
-        }
-        if (notaTerceira != null && Number.isFinite(Number(notaTerceira))) {
-          payload.notaTerceira = Number(notaTerceira)
-          payload.divergente = true
-        } else {
-          payload.divergente = false
-        }
-        tx.set(resRef, payload, { merge: true })
+        }, { merge: true })
         if (gate.ok) {
           const plano = planoEncerrar({ id: eqSnap.id, ...eqSnap.data() }, nota, gate.pesoProva)
           if (plano?.mudou) {
@@ -189,10 +165,9 @@ function Area() {
       })
       setAviso(
         gate.ok
-          ? `${linha.nome}: nota ${nota} publicada (visual + ranking oficial).`
+          ? `${linha.nome}: nota ${nota} publicada (Q1+Q2 → ranking oficial).`
           : `${linha.nome}: nota ${nota} no visual. Ranking oficial não atualizou (pesos = ${gate.soma}).`,
       )
-      setModal(null)
     } catch (e) {
       setErro(e.message)
     }
@@ -200,45 +175,11 @@ function Area() {
   }
 
   async function tentarPublicar(linha) {
-    if (linha.ver.precisaTerceira) {
-      setTerceiraDraft(String(linha.notaT || ''))
-      setModal({
-        id: linha.id,
-        nome: linha.nome,
-        notaA: linha.notaA,
-        notaProf: linha.notaProf,
-        diff: linha.ver.diff,
-      })
-      return
-    }
     if (linha.prevista == null) {
-      setErro('Falta a terceira nota.')
+      setErro('Nota final indisponível.')
       return
     }
-    await gravarPublicacao(linha, linha.prevista, linha.ver.divergente ? linha.notaT : null)
-  }
-
-  async function confirmarTerceira() {
-    if (!modal) return
-    const t = Number(String(terceiraDraft).replace(',', '.'))
-    if (!Number.isFinite(t)) {
-      setErro('Informe a terceira nota.')
-      return
-    }
-    const ver = vereditoVisual(modal.notaA, modal.notaProf, t)
-    if (ver.notaFinal == null) {
-      setErro('Não foi possível fechar a nota.')
-      return
-    }
-    setTerceiras((a) => ({ ...a, [modal.id]: String(t) }))
-    await setDoc(
-      doc(db, 'correcoes', 'visual', 'resultados', modal.id),
-      { equipeId: modal.id, notaTerceira: t, atualizadoEm: new Date().toISOString() },
-      { merge: true },
-    )
-    const linha = linhas.find((l) => l.id === modal.id)
-    if (!linha) return
-    await gravarPublicacao({ ...linha, notaProf: modal.notaProf, notaA: modal.notaA }, ver.notaFinal, t)
+    await gravarPublicacao(linha, linha.prevista)
   }
 
   if (!pronto) return <p className={`${poppins.className} p-8`}>Carregando…</p>
@@ -249,7 +190,7 @@ function Area() {
         <div>
           <h1 className="text-lg font-bold uppercase">Banco de notas</h1>
           <p className="text-xs text-neutral-400">
-            Média só com nota dos professores · diff ≥ {LIMIAR_DIVERGENCIA} pede 3ª
+            Final = Q1 (corretores) + Q2 (professores)
           </p>
         </div>
         <div className="flex gap-2">
@@ -262,14 +203,13 @@ function Area() {
       {aviso && <p className="m-4 text-sm text-sky-200 bg-[#00273f] border-l-4 border-sky-500 px-4 py-3">{aviso}</p>}
 
       <div className="p-4 overflow-x-auto">
-        <table className="w-full text-sm border-collapse min-w-[1100px]">
+        <table className="w-full text-sm border-collapse min-w-[1000px]">
           <thead>
             <tr className="text-left text-xs uppercase text-neutral-400 border-b border-[#333]">
               <th className="py-2 pr-2">Sala</th>
               <th className="py-2 pr-2">Equipe</th>
-              {AVALIADORES.map((a) => <th key={a.id} className="py-2 pr-2">{a.nome}</th>)}
-              <th className="py-2 pr-2">Professores</th>
-              <th className="py-2 pr-2">3ª</th>
+              {AVALIADORES.map((a) => <th key={a.id} className="py-2 pr-2">{a.nome} <span className="text-neutral-600">Q1</span></th>)}
+              <th className="py-2 pr-2">Professores <span className="text-neutral-600">Q2</span></th>
               <th className="py-2 pr-2">Final</th>
               <th className="py-2 pr-2">Status</th>
               <th className="py-2">Ação</th>
@@ -296,17 +236,16 @@ function Area() {
                     onBlur={(e) => salvarProf(linha.id, e.target.value).catch((err) => setErro(err.message))}
                   />
                 </td>
-                <td className="py-2 pr-2 tabular-nums text-amber-200">
-                  {linha.ver.divergente ? (linha.notaT !== '' ? linha.notaT : '—') : '—'}
-                </td>
                 <td className="py-2 pr-2 font-bold tabular-nums text-amber-300">
-                  {linha.prevista ?? '…'}
-                  {linha.ver.divergente && (
-                    <span className="block text-[10px] font-normal text-orange-400">diff {linha.ver.diff}</span>
+                  {linha.prevista}
+                  {linha.temProf && (
+                    <span className="block text-[10px] font-normal text-neutral-500">
+                      {linha.notaA} + {linha.notaProf}
+                    </span>
                   )}
                 </td>
                 <td className="py-2 pr-2 text-xs uppercase">
-                  {linha.publicado ? 'publicado' : linha.ver.precisaTerceira ? '3ª correção' : 'rascunho'}
+                  {linha.publicado ? 'publicado' : 'rascunho'}
                 </td>
                 <td className="py-2">
                   <button
@@ -315,7 +254,7 @@ function Area() {
                     onClick={() => tentarPublicar(linha)}
                     className="px-3 py-1.5 text-xs font-bold uppercase bg-[#82181A] border border-[#540f11] hover:bg-[#631214] disabled:opacity-50 cursor-pointer"
                   >
-                    {ocupado === linha.id ? '…' : linha.ver.precisaTerceira ? '3ª nota' : 'Publicar'}
+                    {ocupado === linha.id ? '…' : 'Publicar'}
                   </button>
                 </td>
               </tr>
@@ -323,57 +262,6 @@ function Area() {
           </tbody>
         </table>
       </div>
-
-      {modal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#1a1a1a] border border-[#444] p-6 space-y-4">
-            <h2 className="text-lg font-bold uppercase text-amber-300">Terceira correção</h2>
-            <p className="text-sm text-neutral-300">
-              Em <span className="font-bold text-white">{modal.nome}</span> a diferença entre a nota dos
-              corretores ({modal.notaA}) e a nota dos professores ({modal.notaProf}) é{' '}
-              <span className="font-bold text-orange-400">{modal.diff}</span> (≥ {LIMIAR_DIVERGENCIA}).
-            </p>
-            <p className="text-sm text-neutral-400">
-              Precisa de uma 3ª nota. A final será a média entre a <strong className="text-white">maior</strong> das
-              duas e a terceira.
-            </p>
-            <label className="block text-xs uppercase text-neutral-500">3ª nota</label>
-            <input
-              type="number"
-              step="0.1"
-              autoFocus
-              className="w-full bg-[#242424] border border-[#444] px-3 py-2 text-lg"
-              value={terceiraDraft}
-              onChange={(e) => setTerceiraDraft(e.target.value)}
-            />
-            {Number.isFinite(Number(String(terceiraDraft).replace(',', '.'))) && (
-              <p className="text-sm text-amber-300">
-                Prévia:{' '}
-                {vereditoVisual(modal.notaA, modal.notaProf, Number(String(terceiraDraft).replace(',', '.'))).notaFinal}
-                {' '}
-                = (max({modal.notaA}, {modal.notaProf}) + {terceiraDraft}) / 2
-              </p>
-            )}
-            <div className="flex gap-2 justify-end pt-2">
-              <button
-                type="button"
-                onClick={() => setModal(null)}
-                className="px-4 py-2 text-xs font-bold uppercase border border-[#444] bg-[#242424] cursor-pointer"
-              >
-                Fechar
-              </button>
-              <button
-                type="button"
-                disabled={!!ocupado}
-                onClick={confirmarTerceira}
-                className="px-4 py-2 text-xs font-bold uppercase bg-[#82181A] border border-[#540f11] cursor-pointer disabled:opacity-50"
-              >
-                {ocupado ? '…' : 'Enviar e publicar'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

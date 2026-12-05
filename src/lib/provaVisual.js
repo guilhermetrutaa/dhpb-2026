@@ -125,9 +125,7 @@ export function correcaoCompleta(marcacoes) {
   return TODOS_CARDS.every((c) => marcacoes?.[c.id] === 'verde' || marcacoes?.[c.id] === 'vermelho')
 }
 
-export const LIMIAR_DIVERGENCIA = 20
-
-/** Os 4 corretores contam como a mesma nota: pega a primeira preenchida. Sem média entre eles. */
+/** Os 4 corretores = mesma nota da Q1: primeira preenchida. Sem média entre eles. */
 export function notaCorretores(notasPorAvaliador) {
   for (const a of AVALIADORES) {
     const bruto = notasPorAvaliador?.[a.id]
@@ -139,64 +137,32 @@ export function notaCorretores(notasPorAvaliador) {
 }
 
 /**
- * Só média quando há nota dos professores.
- * Sem professores → vale a nota dos corretores.
- * Com professores: diff < 20 → média das duas; diff ≥ 20 → 3ª; final = média(maior, terceira).
+ * Q1 = corretores · Q2 = professores · final = Q1 + Q2 (teto 100).
+ * Sem média, sem limiar de divergência, sem 3ª nota.
  */
-export function vereditoVisual(notaCorretor, notaProfessores, notaTerceira) {
-  const a = Number(notaCorretor) || 0
-  if (notaProfessores == null || notaProfessores === '') {
-    return {
-      divergente: false,
-      precisaTerceira: false,
-      semProfessores: true,
-      diff: 0,
-      notaA: a,
-      notaB: null,
-      notaFinal: Math.round(Math.min(100, Math.max(0, a)) * 100) / 100,
-    }
-  }
-  const b = Number(notaProfessores) || 0
-  const diff = Math.round(Math.abs(a - b) * 100) / 100
-  const divergente = diff >= LIMIAR_DIVERGENCIA
-  if (!divergente) {
-    return {
-      divergente: false,
-      precisaTerceira: false,
-      semProfessores: false,
-      diff,
-      notaA: a,
-      notaB: b,
-      notaFinal: Math.round(Math.min(100, Math.max(0, (a + b) / 2)) * 100) / 100,
-    }
-  }
-  const t = Number(notaTerceira)
-  if (!Number.isFinite(t)) {
-    return {
-      divergente: true,
-      precisaTerceira: true,
-      semProfessores: false,
-      diff,
-      notaA: a,
-      notaB: b,
-      notaFinal: null,
-    }
-  }
+export function vereditoVisual(notaCorretor, notaProfessores) {
+  const q1 = Number(notaCorretor) || 0
+  const temQ2 = !(notaProfessores == null || notaProfessores === '')
+  const q2 = temQ2 ? Number(notaProfessores) || 0 : 0
   return {
-    divergente: true,
-    precisaTerceira: false,
-    semProfessores: false,
-    diff,
-    notaA: a,
-    notaB: b,
-    notaFinal: Math.round(Math.min(100, Math.max(0, (Math.max(a, b) + t) / 2)) * 100) / 100,
+    q1,
+    q2: temQ2 ? q2 : null,
+    semProfessores: !temQ2,
+    notaFinal: Math.round(Math.min(100, Math.max(0, q1 + q2)) * 100) / 100,
   }
 }
 
-export function notaPublicada(notasPorAvaliador, notaProfessores, notaTerceira) {
-  return vereditoVisual(notaCorretores(notasPorAvaliador), notaProfessores, notaTerceira).notaFinal
+export function notaPublicada(notasPorAvaliador, notaProfessores) {
+  return vereditoVisual(notaCorretores(notasPorAvaliador), notaProfessores).notaFinal
 }
 
 export function cardPorId(id) {
   return TODOS_CARDS.find((c) => c.id === id) || null
+}
+
+// ponytail: self-check — final = Q1 + Q2, sem média/diff
+if (typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production') {
+  const v = vereditoVisual(30, 40)
+  if (v.notaFinal !== 70) throw new Error(`vereditoVisual: esperado 70, veio ${v.notaFinal}`)
+  if (vereditoVisual(36, null).notaFinal !== 36) throw new Error('sem Q2 deve valer só Q1')
 }

@@ -22,9 +22,10 @@ Não altera `/correcao-final`, `bancaFinal`, Q2 da prova final, `membro-index`, 
 ## Decisões que precisam de “ok” antes do write em `df`
 
 1. **Nota por avaliador (Q1):** lacuna certa = 1,5; anexo certo = 1; errado = 0; teto 36.
-2. **Nota publicada:** `notaFinal = min(100, média(notaGuilherme, notaArthur, notaDanilo, notaDafne) + notaProfessores)`.  
-   - A média dos 4 fica 0–36; `notaProfessores` cobre o restante (0–64 típico da Q2).  
-   - **Não** somar as quatro notas brutas (iria até 144+).
+2. **Nota publicada:** `notaFinal = min(100, Q1 + Q2)`.  
+   - Q1 = primeira nota preenchida entre Guilherme/Arthur/Danilo/Dafne (mesma correção; sem média entre os 4; teto 36).  
+   - Q2 = `notaProfessores` (questão 2).  
+   - Sem limiar de divergência e sem 3ª nota.
 3. **Publicar:** `runTransaction` em `equipes/{id}` via `planoEncerrar` (mesma regra de `/correcao-final`). Só admin.
 4. **Login:** 4 contas criadas no Firebase Auth Console; doc `users/{uid}` com `papel: 'avaliador-visual'` e `avaliadorId: guilherme|arthur|danilo|dafne`.
 5. **Rotas:** `/prova` (lista), `/prova/[id]`, `/banco-notas`, `/ranking-prova` (não mexe no ranking público existente até publish gravar `df`).
