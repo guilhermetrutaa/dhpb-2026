@@ -131,28 +131,45 @@ function bitmapDaPagina(img) {
   return { w, h, preto }
 }
 
-function linhaDoId(bmp) {
+function linhaDoId(bmp, deBaixo = false) {
   const { w, h, preto } = bmp
-  const y1 = Math.ceil(h * 0.2)
   const taxa = (y) => {
     let n = 0
     for (let x = 0; x < w; x += 3) if (preto(x, y)) n++
     return n / Math.ceil(w / 3)
   }
-  let y = 0
-  while (y < y1) {
+  const faixa = (a, b) => (b - a >= 16 && b - a <= 80 ? { a: Math.max(0, a - 8), b: Math.min(h, b + 8) } : null)
+  if (!deBaixo) {
+    const y1 = Math.ceil(h * 0.2)
+    let y = 0
+    while (y < y1) {
+      if (taxa(y) < 0.004) {
+        y++
+        continue
+      }
+      const a = y
+      while (y < y1 && taxa(y) >= 0.004) y++
+      const rec = faixa(a, y)
+      if (rec) return rec
+    }
+    return null
+  }
+  const y0 = Math.floor(h * 0.8)
+  let y = h - 1
+  while (y > y0) {
     if (taxa(y) < 0.004) {
-      y++
+      y--
       continue
     }
-    const a = y
-    while (y < y1 && taxa(y) >= 0.004) y++
-    if (y - a >= 16 && y - a <= 80) return { a: Math.max(0, a - 8), b: Math.min(h, y + 8) }
+    const b = y + 1
+    while (y > y0 && taxa(y) >= 0.004) y--
+    const rec = faixa(y + 1, b)
+    if (rec) return rec
   }
   return null
 }
 
-function pngDaFaixa(bmp, rec, espelhar) {
+function pngDaFaixa(bmp, rec, espelhar, girar = false) {
   const { w, preto } = bmp
   const alt = rec.b - rec.a
   let x0 = 0
@@ -172,8 +189,9 @@ function pngDaFaixa(bmp, rec, espelhar) {
   let tinta = 0
   for (let yy = 0; yy < alt; yy++) {
     for (let x = 0; x < largura; x++) {
-      const sx = espelhar ? x1 - x : x0 + x
-      if (!preto(sx, rec.a + yy)) continue
+      const sx = espelhar || girar ? x1 - x : x0 + x
+      const sy = girar ? rec.b - 1 - yy : rec.a + yy
+      if (!preto(sx, sy)) continue
       tinta++
       for (let dy = 0; dy < escala; dy++) {
         for (let dx = 0; dx < escala; dx++) {
@@ -390,17 +408,22 @@ export async function lerIdNaImagem(bytes, ids) {
   try {
     const bitmaps = await paginas(bytes)
     for (const bmp of bitmaps) {
-      const rec = linhaDoId(bmp)
-      if (!rec) continue
-      let texto = ''
-      try {
-        texto = await lerFaixa(pngDaFaixa(bmp, rec, false))
-      } catch (err) {
-        return { id: '', texto: lidos.join(' | '), erro: err.message }
+      const tentativas = [
+        [linhaDoId(bmp, false), false],
+        [linhaDoId(bmp, true), true],
+      ]
+      for (const [rec, girar] of tentativas) {
+        if (!rec) continue
+        let texto = ''
+        try {
+          texto = await lerFaixa(pngDaFaixa(bmp, rec, false, girar))
+        } catch (err) {
+          return { id: '', texto: lidos.join(' | '), erro: err.message }
+        }
+        if (texto) lidos.push(texto)
+        const id = lista.find((item) => item === texto) || escolherId(texto, lista)
+        if (id) return { id, texto: lidos.join(' | ') }
       }
-      if (texto) lidos.push(texto)
-      const id = lista.find((item) => item === texto) || escolherId(texto, lista)
-      if (id) return { id, texto: lidos.join(' | ') }
     }
     return { id: '', texto: lidos.join(' | ') }
   } catch (err) {
