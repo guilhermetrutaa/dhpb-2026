@@ -17,11 +17,24 @@ import {
 } from 'firebase/firestore'
 
 import { auth, db } from '@/lib/firebase'
-import { AVALIADORES, notaCorretores, vereditoVisual } from '@/lib/provaVisual'
+import { AVALIADORES, mediaProfessores, notaCorretores, vereditoVisual } from '@/lib/provaVisual'
 import { checarPesos, planoEncerrar } from '@/lib/encerrarFinal'
 import { EQUIPE_EXCLUIDA_RECALC_ID } from '@/lib/recalcularPontuacao'
 
 const poppins = Poppins({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
+
+function parseNota(valor) {
+  const vazio = String(valor ?? '').trim() === ''
+  if (vazio) return null
+  const n = Number(String(valor).replace(',', '.'))
+  return Number.isFinite(n) ? n : 0
+}
+
+function lerProfs(draft, r) {
+  const p1 = draft?.p1 ?? r.notaProf1 ?? (r.notaProf2 == null ? r.notaProfessores : null)
+  const p2 = draft?.p2 ?? r.notaProf2 ?? null
+  return { p1: p1 ?? '', p2: p2 ?? '' }
+}
 
 function Area() {
   const [pronto, setPronto] = useState(false)
@@ -87,16 +100,19 @@ function Area() {
       }),
     )
     const notaA = notaCorretores(notas)
-    const profBruto = profs[eq.id] ?? r.notaProfessores
-    const temProf = !(profBruto == null || profBruto === '')
-    const notaProf = temProf ? Number(profBruto) || 0 : null
-    const ver = vereditoVisual(notaA, temProf ? notaProf : null)
+    const { p1, p2 } = lerProfs(profs[eq.id], r)
+    const n1 = parseNota(p1)
+    const n2 = parseNota(p2)
+    const ver = vereditoVisual(notaA, n1, n2)
     return {
       ...eq,
       notas,
       notaA,
-      notaProf: temProf ? notaProf : '',
-      temProf,
+      notaProf1: n1,
+      notaProf2: n2,
+      p1,
+      p2,
+      temProf: !ver.semProfessores,
       ver,
       prevista: ver.notaFinal,
       publicado: !!r.publicado,
@@ -112,15 +128,17 @@ function Area() {
     return gate
   }
 
-  async function salvarProf(id, valor) {
-    const vazio = String(valor ?? '').trim() === ''
-    const n = Number(String(valor).replace(',', '.'))
-    const notaProf = vazio ? null : (Number.isFinite(n) ? n : 0)
+  async function salvarProfs(id, p1Valor, p2Valor) {
+    const n1 = parseNota(p1Valor)
+    const n2 = parseNota(p2Valor)
+    const media = mediaProfessores(n1, n2)
     await setDoc(
       doc(db, 'correcoes', 'visual', 'resultados', id),
       {
         equipeId: id,
-        notaProfessores: notaProf,
+        notaProf1: n1,
+        notaProf2: n2,
+        notaProfessores: media,
         atualizadoEm: new Date().toISOString(),
       },
       { merge: true },
@@ -145,9 +163,11 @@ function Area() {
           notaDanilo: linha.notas.danilo,
           notaDafne: linha.notas.dafne,
           notaCorretores: linha.notaA,
-          notaProfessores: linha.temProf ? linha.notaProf : null,
+          notaProf1: linha.notaProf1,
+          notaProf2: linha.notaProf2,
+          notaProfessores: linha.ver.q2,
           notaQ1: linha.notaA,
-          notaQ2: linha.temProf ? linha.notaProf : null,
+          notaQ2: linha.ver.q2,
           notaFinal: nota,
           publicado: true,
           publicadoEm: new Date().toISOString(),
@@ -165,7 +185,7 @@ function Area() {
       })
       setAviso(
         gate.ok
-          ? `${linha.nome}: nota ${nota} publicada (Q1+Q2 → ranking oficial).`
+          ? `${linha.nome}: nota ${nota} publicada (Q1 + média Q2 → ranking).`
           : `${linha.nome}: nota ${nota} no visual. Ranking oficial não atualizou (pesos = ${gate.soma}).`,
       )
     } catch (e) {
@@ -190,7 +210,7 @@ function Area() {
         <div>
           <h1 className="text-lg font-bold uppercase">Banco de notas</h1>
           <p className="text-xs text-neutral-400">
-            Final = Q1 (corretores) + Q2 (professores)
+            Final = Q1 (corretores) + média(prof1, prof2)
           </p>
         </div>
         <div className="flex gap-2">
@@ -203,13 +223,14 @@ function Area() {
       {aviso && <p className="m-4 text-sm text-sky-200 bg-[#00273f] border-l-4 border-sky-500 px-4 py-3">{aviso}</p>}
 
       <div className="p-4 overflow-x-auto">
-        <table className="w-full text-sm border-collapse min-w-[1000px]">
+        <table className="w-full text-sm border-collapse min-w-[1100px]">
           <thead>
             <tr className="text-left text-xs uppercase text-neutral-400 border-b border-[#333]">
               <th className="py-2 pr-2">Sala</th>
               <th className="py-2 pr-2">Equipe</th>
               {AVALIADORES.map((a) => <th key={a.id} className="py-2 pr-2">{a.nome} <span className="text-neutral-600">Q1</span></th>)}
-              <th className="py-2 pr-2">Professores <span className="text-neutral-600">Q2</span></th>
+              <th className="py-2 pr-2">Prof 1 <span className="text-neutral-600">Q2</span></th>
+              <th className="py-2 pr-2">Prof 2 <span className="text-neutral-600">Q2</span></th>
               <th className="py-2 pr-2">Final</th>
               <th className="py-2 pr-2">Status</th>
               <th className="py-2">Ação</th>
@@ -231,16 +252,32 @@ function Area() {
                     type="number"
                     step="0.1"
                     className="w-20 bg-[#242424] border border-[#444] px-2 py-1 text-sm"
-                    value={profs[linha.id] ?? (resultados[linha.id]?.notaProfessores ?? '')}
-                    onChange={(e) => setProfs((a) => ({ ...a, [linha.id]: e.target.value }))}
-                    onBlur={(e) => salvarProf(linha.id, e.target.value).catch((err) => setErro(err.message))}
+                    value={linha.p1}
+                    onChange={(e) => setProfs((a) => ({
+                      ...a,
+                      [linha.id]: { p1: e.target.value, p2: a[linha.id]?.p2 ?? linha.p2 },
+                    }))}
+                    onBlur={() => salvarProfs(linha.id, linha.p1, linha.p2).catch((err) => setErro(err.message))}
+                  />
+                </td>
+                <td className="py-2 pr-2">
+                  <input
+                    type="number"
+                    step="0.1"
+                    className="w-20 bg-[#242424] border border-[#444] px-2 py-1 text-sm"
+                    value={linha.p2}
+                    onChange={(e) => setProfs((a) => ({
+                      ...a,
+                      [linha.id]: { p1: a[linha.id]?.p1 ?? linha.p1, p2: e.target.value },
+                    }))}
+                    onBlur={() => salvarProfs(linha.id, linha.p1, linha.p2).catch((err) => setErro(err.message))}
                   />
                 </td>
                 <td className="py-2 pr-2 font-bold tabular-nums text-amber-300">
                   {linha.prevista}
                   {linha.temProf && (
                     <span className="block text-[10px] font-normal text-neutral-500">
-                      {linha.notaA} + {linha.notaProf}
+                      {linha.notaA} + {linha.ver.q2}
                     </span>
                   )}
                 </td>

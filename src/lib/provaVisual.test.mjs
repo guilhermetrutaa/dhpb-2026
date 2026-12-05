@@ -4,6 +4,7 @@ import {
   CARDS_ANEXO,
   CARDS_LACUNAS,
   TETO_Q1,
+  mediaProfessores,
   notaCorretores,
   notaPublicada,
   somarMarcacoes,
@@ -19,16 +20,19 @@ assert.equal(somarMarcacoes(tudoVerde), TETO_Q1)
 
 assert.equal(notaCorretores({ guilherme: 30, arthur: 36 }), 30)
 
-const soQ1 = vereditoVisual(30, null)
+assert.equal(mediaProfessores(40, 60), 50)
+assert.equal(mediaProfessores(40, null), 40)
+assert.equal(mediaProfessores(null, null), null)
+
+const soQ1 = vereditoVisual(30, null, null)
 assert.equal(soQ1.semProfessores, true)
 assert.equal(soQ1.notaFinal, 30)
 
-const soma = vereditoVisual(30, 40)
-assert.equal(soma.q1, 30)
-assert.equal(soma.q2, 40)
-assert.equal(soma.notaFinal, 70)
+const soma = vereditoVisual(30, 40, 60)
+assert.equal(soma.q2, 50)
+assert.equal(soma.notaFinal, 80)
 
-assert.equal(vereditoVisual(36, 70).notaFinal, 100)
-assert.equal(notaPublicada({ guilherme: 28 }, 12), 40)
-assert.equal(notaPublicada({ guilherme: 28 }, null), 28)
+assert.equal(vereditoVisual(36, 70, 70).notaFinal, 100)
+assert.equal(notaPublicada({ guilherme: 28 }, 12, 8), 38)
+assert.equal(notaPublicada({ guilherme: 28 }, null, null), 28)
 console.log('provaVisual ok')

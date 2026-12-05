@@ -136,33 +136,36 @@ export function notaCorretores(notasPorAvaliador) {
   return 0
 }
 
+/** Q2 = média dos dois professores (só os preenchidos). */
+export function mediaProfessores(notaProf1, notaProf2) {
+  const vals = [notaProf1, notaProf2]
+    .map((v) => (v == null || v === '' ? null : Number(v)))
+    .filter((n) => Number.isFinite(n))
+  if (!vals.length) return null
+  return Math.round((vals.reduce((s, n) => s + n, 0) / vals.length) * 100) / 100
+}
+
 /**
- * Q1 = corretores · Q2 = professores · final = Q1 + Q2 (teto 100).
- * Sem média, sem limiar de divergência, sem 3ª nota.
+ * Q1 = corretores · Q2 = média(prof1, prof2) · final = Q1 + Q2 (teto 100).
  */
-export function vereditoVisual(notaCorretor, notaProfessores) {
+export function vereditoVisual(notaCorretor, notaProf1, notaProf2) {
   const q1 = Number(notaCorretor) || 0
-  const temQ2 = !(notaProfessores == null || notaProfessores === '')
-  const q2 = temQ2 ? Number(notaProfessores) || 0 : 0
+  const q2 = mediaProfessores(notaProf1, notaProf2)
+  const temQ2 = q2 != null
   return {
     q1,
-    q2: temQ2 ? q2 : null,
+    q2,
+    notaProf1: notaProf1 == null || notaProf1 === '' ? null : Number(notaProf1),
+    notaProf2: notaProf2 == null || notaProf2 === '' ? null : Number(notaProf2),
     semProfessores: !temQ2,
-    notaFinal: Math.round(Math.min(100, Math.max(0, q1 + q2)) * 100) / 100,
+    notaFinal: Math.round(Math.min(100, Math.max(0, q1 + (q2 || 0))) * 100) / 100,
   }
 }
 
-export function notaPublicada(notasPorAvaliador, notaProfessores) {
-  return vereditoVisual(notaCorretores(notasPorAvaliador), notaProfessores).notaFinal
+export function notaPublicada(notasPorAvaliador, notaProf1, notaProf2) {
+  return vereditoVisual(notaCorretores(notasPorAvaliador), notaProf1, notaProf2).notaFinal
 }
 
 export function cardPorId(id) {
   return TODOS_CARDS.find((c) => c.id === id) || null
-}
-
-// ponytail: self-check — final = Q1 + Q2, sem média/diff
-if (typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production') {
-  const v = vereditoVisual(30, 40)
-  if (v.notaFinal !== 70) throw new Error(`vereditoVisual: esperado 70, veio ${v.notaFinal}`)
-  if (vereditoVisual(36, null).notaFinal !== 36) throw new Error('sem Q2 deve valer só Q1')
 }
