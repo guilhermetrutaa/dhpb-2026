@@ -7,6 +7,7 @@ import { collection, query, where, getDocs, doc, orderBy, updateDoc, writeBatch,
 import JSZip from 'jszip'
 import { db } from '@/lib/firebase'
 import { htmlTamanhos, indiceTamanhos } from '@/lib/tamanhosCamisa'
+import { pdfChamada, pdfPresencaSalas } from '@/lib/chamadaFinal'
 import { planejarConvocacao, VAGAS_FINAL } from '@/lib/convocacaoFinal'
 import { agruparPorSala, colisoesSalas, dividirSalas, grupoDe, htmlDivisaoSalas, numerosDoGrupo } from '@/lib/salasFinal'
 import { checarPesos, classificarFinal, notaDoVeredito, PESO_PROVA_FINAL, planoEncerrar, previaEncerrar } from '@/lib/encerrarFinal'
@@ -594,6 +595,18 @@ function FinalContent() {
     setMsg('Arquivo tamanhos-camisa-final.html baixado. Abra no navegador.')
   }
 
+  const baixarChamada = () => {
+    const lista = equipes.filter((eq) => eq.id !== EQUIPE_EXCLUIDA_RANKING_ID)
+    pdfChamada(lista).save('lista-chamada-final.pdf')
+    setMsg('Lista de chamada baixada em PDF. Professores em faixas A–E, F–J e assim por diante.')
+  }
+
+  const baixarPresencaSalas = () => {
+    const lista = equipes.filter((eq) => eq.id !== EQUIPE_EXCLUIDA_RANKING_ID)
+    pdfPresencaSalas(lista).save('lista-presenca-salas-final.pdf')
+    setMsg('Lista de presença por sala baixada em PDF. Cada sala começa numa página nova.')
+  }
+
   if (!autenticado) return null
 
   return (
@@ -824,6 +837,8 @@ function FinalContent() {
                     <span className='text-xs bg-green-100 text-green-700 px-3 py-1 rounded-full font-semibold'>{confirmadas} com presença confirmada</span>
                     <button type='button' onClick={() => setAgrupado((v) => !v)} className='text-xs border border-[#82181A] text-[#82181A] px-3 py-1 rounded-full font-semibold cursor-pointer hover:bg-red-50'>{agrupado ? 'Lista alfabética' : 'Agrupar por sala'}</button>
                     <button type='button' onClick={baixarTamanhos} className='text-xs bg-[#82181A] text-white px-3 py-1 rounded-full font-semibold cursor-pointer hover:bg-[#631214]'>Baixar tamanhos</button>
+                    <button type='button' onClick={baixarChamada} className='text-xs border border-[#82181A] text-[#82181A] px-3 py-1 rounded-full font-semibold cursor-pointer hover:bg-red-50'>Baixar chamada</button>
+                    <button type='button' onClick={baixarPresencaSalas} className='text-xs border border-[#82181A] text-[#82181A] px-3 py-1 rounded-full font-semibold cursor-pointer hover:bg-red-50'>Baixar presença por sala</button>
                   </div>
                 </div>
                 {erroCenso && <p className='px-6 py-3 text-sm font-medium text-red-700'>{erroCenso}</p>}
