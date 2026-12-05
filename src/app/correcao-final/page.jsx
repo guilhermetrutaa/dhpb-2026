@@ -10,20 +10,13 @@ import { auth, db } from '@/lib/firebase'
 import { avaliarBanca, professorFinal } from '@/lib/bancaFinal'
 import { EQUIPE_EXCLUIDA_RECALC_ID } from '@/lib/recalcularPontuacao'
 import { RUBRICA_PROVA_FINAL, checarPesos, planoEncerrar } from '@/lib/encerrarFinal'
+import { acharAdesivosTela, separarAdesivos } from '@/lib/adesivosTela'
+import { levantamentoPortfolio } from '@/lib/levantamentoPortfolio'
 import { ANEXO, CAMPOS, LACUNAS, TETO_Q1, codigoDoItem, corrigirQ1, indexarChave, leituraPorOrdem, normalizarCodigo, sugerirParteA } from '@/lib/provaFinal'
 import { FUNDO_SRC } from '@/app/tarefas/viagem-no-tempo/config'
 import Questao2, { PREFIXO_Q2 } from './q2'
 
 const poppins = Poppins({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800', '900'] })
-function portfolioDaEquipe(dados) {
-  const respostas = dados?.respostas
-  if (!respostas || typeof respostas !== 'object' || Array.isArray(respostas)) return {}
-  for (const item of Object.values(respostas)) {
-    const portfolio = item?.portfolio
-    if (portfolio?.nomeArtista || portfolio?.tituloObra2 || portfolio?.tituloObra3) return portfolio
-  }
-  return {}
-}
 
 const refCorrecao = (id) => doc(db, 'correcoes', 'final', 'correcoes', id)
 const refVeredito = (id) => doc(db, 'correcoes', 'final', 'vereditos', id)
@@ -31,16 +24,144 @@ const PREFIXO_RASCUNHO = `correcao-final-rascunho:${RUBRICA_PROVA_FINAL}:`
 const chaveRascunho = (id, corretorId) => `${PREFIXO_RASCUNHO}${id}:${corretorId}`
 const ROTULO_CAMPO = { codigo: 'Código' }
 
-async function jpegDaPagina(page) {
+async function telaDaPagina(page) {
   const base = page.getViewport({ scale: 1 })
-  const escala = Math.min(1.5, 1100 / base.width)
+  const escala = Math.min(2, 1600 / base.width)
   const vp = page.getViewport({ scale: escala })
   const canvas = document.createElement('canvas')
   canvas.width = Math.floor(vp.width)
   canvas.height = Math.floor(vp.height)
-  await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp }).promise
-  const cheio = canvas.toDataURL('image/jpeg', 0.55)
-  return cheio.length > 1_300_000 ? canvas.toDataURL('image/jpeg', 0.35) : cheio
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  await page.render({ canvas, canvasContext: ctx, viewport: vp }).promise
+  return { canvas, data: ctx.getImageData(0, 0, canvas.width, canvas.height).data, w: canvas.width, h: canvas.height }
+}
+
+function canvasDaImagem(img) {
+  const srcW = img.width
+  const srcH = img.height
+  const bruto = img.data
+  const escala = Math.min(1, 1600 / srcW)
+  const w = Math.max(1, Math.round(srcW * escala))
+  const h = Math.max(1, Math.round(srcH * escala))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const px = ctx.createImageData(w, h)
+  const packed = bruto.length < srcW * srcH
+  const stride = Math.ceil(srcW / 8)
+  const canais = bruto.length >= srcW * srcH * 4 ? 4 : bruto.length >= srcW * srcH * 3 ? 3 : 1
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(srcH - 1, Math.round(y / escala))
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(srcW - 1, Math.round(x / escala))
+      let r
+      let g
+      let b
+      if (packed) {
+        const bit = (bruto[sy * stride + (sx >> 3)] >> (7 - (sx & 7))) & 1
+        r = g = b = bit === 0 ? 0 : 255
+      } else {
+        const i = (sy * srcW + sx) * canais
+        r = bruto[i]
+        g = canais > 1 ? bruto[i + 1] : r
+        b = canais > 2 ? bruto[i + 2] : r
+      }
+      const o = (y * w + x) * 4
+      px.data[o] = r
+      px.data[o + 1] = g
+      px.data[o + 2] = b
+      px.data[o + 3] = 255
+    }
+  }
+  ctx.putImageData(px, 0, 0)
+  return { canvas, data: px.data, w, h }
+}
+
+async function telaDoScan(page, pdfjs) {
+  const ops = await page.getOperatorList()
+  const pintar = pdfjs.OPS?.paintImageXObject
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    if (ops.fnArray[i] !== pintar) continue
+    const img = await new Promise((resolve) => page.objs.get(ops.argsArray[i][0], resolve))
+    if (img?.width && img?.data) return canvasDaImagem(img)
+  }
+  return telaDaPagina(page)
+}
+
+function jpegDaTela(tela) {
+  const cheio = tela.canvas.toDataURL('image/jpeg', 0.55)
+  return cheio.length > 1_300_000 ? tela.canvas.toDataURL('image/jpeg', 0.35) : cheio
+}
+
+function tiraJpeg(tela, caixas) {
+  const cortes = caixas.map((c) => ({
+    x: Math.max(0, c.x),
+    y: Math.max(0, c.y),
+    w: Math.min(tela.w - Math.max(0, c.x), c.w),
+    h: Math.min(tela.h - Math.max(0, c.y), c.h),
+  }))
+  const gap = 12
+  const w = Math.max(...cortes.map((c) => c.w))
+  const h = cortes.reduce((s, c) => s + c.h, 0) + gap * (cortes.length - 1)
+  const out = document.createElement('canvas')
+  out.width = Math.max(1, w)
+  out.height = Math.max(1, h)
+  const ctx = out.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, out.width, out.height)
+  let y = 0
+  for (const c of cortes) {
+    const pedaco = document.createElement('canvas')
+    pedaco.width = c.w
+    pedaco.height = c.h
+    const pctx = pedaco.getContext('2d')
+    pctx.drawImage(tela.canvas, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h)
+    const px = pctx.getImageData(0, 0, c.w, c.h)
+    for (let i = 0; i < px.data.length; i += 4) {
+      const lum = px.data[i] * 0.3 + px.data[i + 1] * 0.59 + px.data[i + 2] * 0.11
+      const v = lum < 128 ? 255 : 0
+      px.data[i] = px.data[i + 1] = px.data[i + 2] = v
+    }
+    pctx.putImageData(px, 0, 0)
+    ctx.drawImage(pedaco, 0, y)
+    y += c.h + gap
+  }
+  return out.toDataURL('image/jpeg', 0.85)
+}
+
+async function codigosDasCaixas(tela, caixas) {
+  const saida = []
+  const ignorados = []
+  for (let i = 0; i < caixas.length; i += 4) {
+    const grupo = caixas.slice(i, i + 4)
+    const corpo = await comToken('/api/correcao-final/ler', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imagem: tiraJpeg(tela, grupo) }),
+    })
+    const lidos = corpo.codigos || []
+    ignorados.push(...(corpo.ignorados || []))
+    if (lidos.length === grupo.length) {
+      saida.push(...lidos)
+      continue
+    }
+    for (const caixa of grupo) {
+      const um = await comToken('/api/correcao-final/ler', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imagem: tiraJpeg(tela, [caixa]) }),
+      })
+      ignorados.push(...(um.ignorados || []))
+      saida.push(um.codigos?.[0] || '')
+    }
+  }
+  return { saida, ignorados }
+}
+
+function guardarParte(parte, corpo) {
+  if (corpo?.parteA?.artista && !parte.artista) parte.artista = corpo.parteA.artista
+  if (corpo?.parteA?.obra && !parte.obra) parte.obra = corpo.parteA.obra
 }
 
 async function comToken(url, init = {}) {
@@ -244,39 +365,56 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
       const pdfjs = await import(/* webpackIgnore: true */ 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs')
       pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs'
       const doc = await pdfjs.getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()) }).promise
-      const codigos = []
+      const lacunas = []
+      const anexo = []
       const ignorados = []
       let parte = {}
-      const ultima = Math.min(doc.numPages, 4)
+      let formas = 0
+      const ultima = Math.min(doc.numPages, 8)
       for (let n = 2; n <= ultima; n++) {
+        if (lacunas.length >= 16 && anexo.length >= 12 && parte.artista && parte.obra) break
         setSituacao(`Lendo a folha ${n}…`)
+        const tela = await telaDoScan(await doc.getPage(n), pdfjs)
+        const caixas = acharAdesivosTela(tela.data, tela.w, tela.h)
+        if (caixas.length) {
+          const sep = separarAdesivos(caixas, (40 * tela.w) / 2480)
+          if (sep.lacunas.length && lacunas.length < 16) {
+            const lido = await codigosDasCaixas(tela, sep.lacunas)
+            lacunas.push(...lido.saida)
+            ignorados.push(...lido.ignorados)
+          }
+          if (sep.anexo.length && anexo.length < 12) {
+            setSituacao(`Lendo o anexo da folha ${n}…`)
+            const lido = await codigosDasCaixas(tela, sep.anexo)
+            anexo.push(...lido.saida)
+            ignorados.push(...lido.ignorados)
+          }
+          continue
+        }
         const corpo = await comToken('/api/correcao-final/ler', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imagem: await jpegDaPagina(await doc.getPage(n)) }),
+          body: JSON.stringify({ imagem: jpegDaTela(tela) }),
         })
-        codigos.push(...(corpo.codigos || []).filter(Boolean))
         ignorados.push(...(corpo.ignorados || []))
-        if (corpo.parteA?.artista) parte = { ...parte, artista: corpo.parteA.artista }
-        if (corpo.parteA?.obra) parte = { ...parte, obra: corpo.parteA.obra }
-      }
-      if (doc.numPages >= 5) {
-        setSituacao('Lendo artista e obra…')
-        const corpo = await comToken('/api/correcao-final/ler', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imagem: await jpegDaPagina(await doc.getPage(5)) }),
-        })
-        if (corpo.parteA?.artista) parte = { ...parte, artista: corpo.parteA.artista }
-        if (corpo.parteA?.obra) parte = { ...parte, obra: corpo.parteA.obra }
+        if (formas < 2) {
+          formas++
+          guardarParte(parte, corpo)
+        }
+        const codes = (corpo.codigos || []).filter(Boolean)
+        if (codes.length >= 9 && anexo.length === 0) anexo.push(...codes)
+        else if (lacunas.length < 16 && n <= 4) lacunas.push(...codes)
       }
       await doc.destroy()
+      const lista = Array(28).fill('')
+      lacunas.slice(0, 16).forEach((c, i) => { lista[i] = c || '' })
+      anexo.slice(0, 12).forEach((c, i) => { lista[16 + i] = c || '' })
       const sugestao = sugerirParteA(parte, equipe)
-      if (codigos.length) setLeitura(leituraPorOrdem(codigos))
+      if (lacunas.some(Boolean) || anexo.some(Boolean)) setLeitura(leituraPorOrdem(lista))
       if (parte.artista || parte.obra) setParteALida(parte)
       if (sugestao.artista || sugestao.obra) setParteASugerida(sugestao)
       const marcas = [sugestao.artista && 'artista', sugestao.obra && 'obra'].filter(Boolean)
-      const trechos = [`${codigos.length} código(s) na ordem da prova, da lacuna 1 ao anexo`]
+      const trechos = [`${lacunas.slice(0, 16).filter(Boolean).length} código(s) nas lacunas e ${anexo.slice(0, 12).filter(Boolean).length} no anexo`]
       if (ignorados.length) trechos.push(`Fora da chave: ${ignorados.join(', ')}`)
       if (parte.artista || parte.obra) {
         trechos.push(marcas.length ? `Parte A marcada: ${marcas.join(' e ')}. Confira na questão 2.` : 'Parte A lida, sem correspondência segura com o portfólio. Marque na questão 2.')
@@ -346,7 +484,7 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
         <header className="px-5 py-4 border-b-2 border-neutral-300 flex items-center justify-between gap-4 shrink-0">
           <div className="min-w-0">
             <h2 className="text-xl font-bold text-neutral-900 uppercase">Páginas da prova</h2>
-            <p className="text-sm font-medium text-neutral-600 mt-1">Páginas em ordem. O 1º código lido entra na lacuna 1.</p>
+            <p className="text-sm font-medium text-neutral-600 mt-1">Páginas em ordem. A grade de 3 colunas entra no anexo.</p>
           </div>
           <button
             type="button"
@@ -501,13 +639,13 @@ function Board({ corretor, sessao }) {
         return
       }
       const dados = eq.data()
-      let portfolio = portfolioDaEquipe(dados)
-      if (!portfolio.nomeArtista && !portfolio.tituloObra2 && !portfolio.tituloObra3 && dados.edicaoId) {
+      let ficha = levantamentoPortfolio(dados).ficha
+      if (!ficha.artista && !ficha.obra2 && !ficha.obra3 && dados.edicaoId) {
         const fases = await getDocs(query(collection(db, 'edicoes', dados.edicaoId, 'fases'), limit(20)))
         const fase = fases.docs.find((d) => String(d.data().tarefaUrl || '').toLowerCase().includes('portfolio-artistico'))
         if (fase) {
           const sub = await getDoc(doc(db, 'equipes', id, 'respostas', `tarefa_${fase.id}`))
-          if (sub.exists()) portfolio = sub.data().portfolio || portfolio
+          if (sub.exists()) ficha = levantamentoPortfolio({ portfolio: sub.data().portfolio }).ficha
         }
       }
       const v = ver.exists() ? ver.data() : null
@@ -522,9 +660,9 @@ function Board({ corretor, sessao }) {
         id,
         sala,
         edicaoId: dados.edicaoId,
-        artista: portfolio.artista || '',
-        obra2: portfolio.obra2 || '',
-        obra3: portfolio.obra3 || '',
+        artista: ficha.artista,
+        obra2: ficha.obra2,
+        obra3: ficha.obra3,
         anterior: v?.rubrica === RUBRICA_PROVA_FINAL ? v : null,
       })
       setIdDigitado('')
