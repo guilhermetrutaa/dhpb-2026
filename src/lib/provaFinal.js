@@ -21,6 +21,37 @@ export const CAMPOS = ['codigo']
 
 export const normalizarCodigo = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^([FNC])/, '$1-')
 
+const CONFUSAO = { O: '0', Q: '0', I: '1', L: '1', S: '5', B: '8', Z: '2' }
+
+export function canonCodigo(s) {
+  return normalizarCodigo(s).replace(/[A-Z0-9]/g, (c) => CONFUSAO[c] || c)
+}
+
+export function distanciaCodigo(a, b) {
+  const x = canonCodigo(a)
+  const y = canonCodigo(b)
+  let prev = Array.from({ length: y.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i]
+    for (let j = 1; j <= y.length; j++) {
+      const custo = x[i - 1] === y[j - 1] ? 0 : 1
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + custo)
+    }
+    prev = cur
+  }
+  return prev[y.length]
+}
+
+/** Código exato da lista, ou o único código a um caractere de distância. Ambíguo devolve ''. */
+export function aproximarCodigo(bruto, codigos) {
+  const n = normalizarCodigo(bruto)
+  if (!n) return ''
+  const lista = [...new Set([...(codigos || [])].map(normalizarCodigo).filter(Boolean))]
+  if (lista.includes(n)) return n
+  const perto = lista.filter((c) => distanciaCodigo(n, c) <= 1)
+  return perto.length === 1 ? perto[0] : ''
+}
+
 export function normalizarNome(s) {
   return String(s || '')
     .normalize('NFD')
@@ -108,11 +139,14 @@ export function corrigirQ1(leitura, chave) {
 
   for (const posicao of POSICOES) {
     const codigo = normalizarCodigo(leitura?.[posicao]?.codigo)
-    const item = codigo ? idx[codigo] : null
+    const esperado = gabarito[posicao]
+    const esperadoCodigo = esperado ? codigoDoItem(chave, esperado) : ''
+    const pertoDoEsperado = Boolean(esperadoCodigo) && distanciaCodigo(codigo, esperadoCodigo) <= 1
+    let item = codigo ? idx[codigo] : null
+    if (!item && pertoDoEsperado) item = idx[esperadoCodigo]
     if (codigo && !item) invalidos.push({ posicao, campo: 'codigo', codigo })
 
     const noAnexo = ANEXO.includes(posicao)
-    const esperado = gabarito[posicao]
     if (!noAnexo) {
       if (!esperado) continue
       if (!item) erros.push({ posicao, tipo: 'vazio', detalhe: `esperado ${rotulo[esperado]}` })
@@ -125,6 +159,12 @@ export function corrigirQ1(leitura, chave) {
     } else if (item) {
       vistosAnexo.add(item.id)
       anexo += PT_ANEXO
+    } else if (codigo) {
+      const perto = Object.entries(idx).filter(([c, v]) => !usados.has(v.id) && !vistosAnexo.has(v.id) && distanciaCodigo(codigo, c) <= 1)
+      if (perto.length === 1) {
+        vistosAnexo.add(perto[0][1].id)
+        anexo += PT_ANEXO
+      }
     }
   }
 

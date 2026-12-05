@@ -1,6 +1,6 @@
 // OCR.space da prova final: códigos N-/C- e os campos da questão 2.
 
-const CODIGO = /\b([NC])[\s.\-–—·]*([A-Z0-9]{2,4})\b/g
+import { aproximarCodigo } from './provaFinal.js'
 // Mesmos códigos de src/app/api/correcao-final/chave.js. Sem hífen o OCR lê "C AXB";
 // a lista impede que "NOME" vire N-OME.
 const VALIDOS = new Set([
@@ -8,6 +8,8 @@ const VALIDOS = new Set([
   'N-5BT', 'N-HYM', 'N-PM6', 'N-YUD', 'N-KVY', 'N-EWV', 'N-P46', 'N-23A',
   'C-78G', 'C-FG4', 'C-AXB', 'C-9QD', 'C-BZE', 'C-49M', 'C-RMC', 'C-NY7', 'C-79J', 'C-GPG',
 ])
+
+const CODIGO = /\b([NC])[\s.\-–—·]*([A-Z0-9]{3})\b/g
 
 export function juntarCaixas(s) {
   const texto = String(s || '').replace(/\s+/g, ' ').trim()
@@ -50,8 +52,8 @@ export function codigosDasLinhas(linhas) {
     CODIGO.lastIndex = 0
     let m
     while ((m = CODIGO.exec(String(linha).toUpperCase()))) {
-      const codigo = `${m[1]}-${m[2]}`
-      if (VALIDOS.has(codigo)) saida.push(codigo)
+      const codigo = aproximarCodigo(`${m[1]}-${m[2]}`, VALIDOS)
+      if (codigo) saida.push(codigo)
     }
   }
   return saida.slice(0, 28)

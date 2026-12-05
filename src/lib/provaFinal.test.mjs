@@ -39,7 +39,8 @@ assert.equal(r2.pontos, 2.5)
 
 assert.deepEqual(corrigirQ1({ ...certo, 1: { codigo: 'C-XXX' } }, chave).invalidos, [{ posicao: '1', campo: 'codigo', codigo: 'C-XXX' }])
 assert.equal(corrigirQ1({ ...certo, 2: { codigo: 'F-AAA' } }, chave).invalidos[0].codigo, 'F-AAA')
-assert.equal(corrigirQ1({}, chave).pontos, 0)
+assert.equal(corrigirQ1({ ...certo, 1: { codigo: 'C-CU1' } }, chave).pontos, 6.5)
+assert.equal(corrigirQ1({ ...certo, A1: { codigo: 'N-EEF' } }, chave).anexo, 2)
 
 const repetido = { ...certo, A3: { codigo: 'N-EEE' } }
 const r3 = corrigirQ1(repetido, chave)
