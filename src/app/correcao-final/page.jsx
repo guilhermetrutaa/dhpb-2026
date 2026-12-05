@@ -552,6 +552,9 @@ function Board({ corretor, sessao }) {
   }
 
   const idsCorrigidas = Object.keys(corrigidas).sort()
+  const emRascunho = new Set(rascunhos)
+  const equipesFila = (fila?.equipes || []).filter((eq) => !emRascunho.has(eq.id))
+  const terceirasFila = (fila?.terceiras || []).filter((eq) => !emRascunho.has(eq.id))
 
   return (
     <div className={`${poppins.className} min-h-screen bg-cover bg-center bg-fixed text-white`} style={{ backgroundImage: `url(${FUNDO_SRC})` }}>
@@ -598,15 +601,15 @@ function Board({ corretor, sessao }) {
               <p className="m-5 sm:m-7 bg-[#242424] border border-[#333] text-neutral-400 text-sm px-4 py-3 rounded-none font-medium">Carregando a chave…</p>
             ) : (
               <div className="flex-1 min-h-0 flex gap-4 p-5 sm:p-7 overflow-x-auto bg-[#111]">
-                <Coluna titulo={`Salas ${corretor.salas[0]} a ${corretor.salas.at(-1)}`} total={fila?.equipes?.length} vazio={fila && !fila.equipes.length && 'Nenhuma prova nestas salas'}>
-                  {(fila?.equipes || []).map((eq) => (
+                <Coluna titulo={`Salas ${corretor.salas[0]} a ${corretor.salas.at(-1)}`} total={fila ? equipesFila.length : undefined} vazio={fila && !equipesFila.length && 'Nenhuma prova nestas salas'}>
+                  {equipesFila.map((eq) => (
                     <Card key={eq.id} id={eq.id} sala={eq.sala} notas={corrigidas[eq.id]} aoAbrir={abrir} />
                   ))}
                   {!fila && <p className="text-xs font-bold uppercase text-neutral-600 text-center py-8">Carregando salas…</p>}
                 </Coluna>
 
-                <Coluna titulo="Terceira correção" total={fila?.terceiras?.length || 0} vazio={fila && !fila.terceiras.length && 'Nenhuma divergência'}>
-                  {(fila?.terceiras || []).map((eq) => (
+                <Coluna titulo="Terceira correção" total={fila ? terceirasFila.length : 0} vazio={fila && !terceirasFila.length && 'Nenhuma divergência'}>
+                  {terceirasFila.map((eq) => (
                     <Card key={eq.id} id={eq.id} sala={eq.sala} aoAbrir={abrir} />
                   ))}
                 </Coluna>

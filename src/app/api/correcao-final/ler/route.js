@@ -1,13 +1,10 @@
-import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
 import { NextResponse } from 'next/server'
 import { CHAVE, autorizar } from '../chave.js'
 import { getAccessToken } from '@/lib/admin/main-auth-rest'
 import { indexarChave, normalizarCodigo } from '@/lib/provaFinal'
 import { urlRaw, validarId } from '@/lib/scansFinal'
 import { codigosDasLinhas, ocrSpace, parteADasLinhas } from '@/lib/ocrProva'
+import { lerAdesivos } from '../../../../../scripts/kyocera-watcher/adesivos.js'
 
 const MAX_CHARS = 1_400_000
 
@@ -34,40 +31,6 @@ function respostaPronta(codigos, parteA) {
     parteA: parteA || {},
     ignorados: preenchidos.filter((c) => !idx[c]),
   }
-}
-
-function lerForaDoNext(pdf) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'dhpb-ler-'))
-  const arquivo = path.join(dir, 'prova.pdf')
-  const saida = path.join(dir, 'lido.json')
-  writeFileSync(arquivo, pdf)
-  const script = path.join(process.cwd(), 'scripts', 'kyocera-watcher', 'ler-um.js')
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script, arquivo, saida], {
-      cwd: process.cwd(),
-      env: process.env,
-      windowsHide: true,
-    })
-    let erro = ''
-    child.stderr.on('data', (pedaco) => {
-      erro += pedaco
-    })
-    const prazo = setTimeout(() => {
-      child.kill()
-      reject(new Error('leitura demorou'))
-    }, 55_000)
-    child.on('close', (code) => {
-      clearTimeout(prazo)
-      try {
-        if (code !== 0) throw new Error(erro.trim() || `node ${code}`)
-        resolve(JSON.parse(readFileSync(saida, 'utf8')))
-      } catch (err) {
-        reject(err)
-      } finally {
-        rmSync(dir, { recursive: true, force: true })
-      }
-    })
-  })
 }
 
 async function pdfDaEquipe(id) {
@@ -97,7 +60,7 @@ export async function POST(req) {
     try {
       const pdf = await pdfDaEquipe(corpo.equipeId)
       if (!pdf) return NextResponse.json({ erro: 'Sem scan desta prova.' }, { status: 404 })
-      const lido = await lerForaDoNext(pdf)
+      const lido = await lerAdesivos(pdf)
       return NextResponse.json(respostaPronta(lido.codigos, lido.parteA))
     } catch (err) {
       console.error('[correcao-final/ler] pdf', err)

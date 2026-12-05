@@ -6,7 +6,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { deflateSync } from 'node:zlib'
 import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import * as pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs'
 import { codigosDasLinhas, ocrSpace, parteADasLinhas } from '../../src/lib/ocrProva.js'
+
+globalThis.pdfjsWorker = pdfWorker
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
 
