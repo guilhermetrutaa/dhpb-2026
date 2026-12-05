@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Poppins } from 'next/font/google'
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth'
-import { collection, getDocs, limit, query, where } from 'firebase/firestore'
+import { collection, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore'
 
 import { auth, db } from '@/lib/firebase'
 import { AVALIADORES } from '@/lib/provaVisual'
@@ -16,6 +16,7 @@ function Area() {
   const [pronto, setPronto] = useState(false)
   const [erro, setErro] = useState('')
   const [equipes, setEquipes] = useState(null)
+  const [feitos, setFeitos] = useState({})
   const [avaliadorId, setAvaliadorId] = useState(() => {
     try { return localStorage.getItem('prova-visual-avaliador') || 'guilherme' } catch { return 'guilherme' }
   })
@@ -54,6 +55,19 @@ function Area() {
       .catch((e) => setErro(e.message))
   }, [pronto])
 
+  useEffect(() => {
+    if (!pronto) return undefined
+    return onSnapshot(
+      collection(db, 'correcoes', 'visual', 'resultados'),
+      (snap) => {
+        const mapa = {}
+        snap.docs.forEach((d) => { mapa[d.id] = d.data() })
+        setFeitos(mapa)
+      },
+      (e) => setErro(e.message),
+    )
+  }, [pronto])
+
   const porSala = useMemo(() => {
     const mapa = new Map()
     for (const eq of equipes || []) {
@@ -72,7 +86,7 @@ function Area() {
       <header className="border-b border-[#333] bg-[#1a1a1a] px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold uppercase tracking-wide">Prova visual · Q1</h1>
-          <p className="text-xs text-neutral-400">Sem tela de login · escolha quem está neste PC</p>
+          <p className="text-xs text-neutral-400">Barra verde = você já terminou essa prova</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs text-neutral-400 uppercase">Avaliador</label>
@@ -100,16 +114,22 @@ function Area() {
             <section key={sala}>
               <h2 className="text-sm font-bold uppercase text-neutral-300 mb-3">Sala {sala || '—'}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                {lista.map((eq) => (
-                  <Link
-                    key={eq.id}
-                    href={`/prova/${eq.id}?avaliador=${avaliadorId}`}
-                    className="block bg-[#1a1a1a] border border-[#333] border-l-4 border-l-[#82181A] px-3 py-3 hover:bg-[#222]"
-                  >
-                    <p className="text-sm font-bold truncate">{eq.nome}</p>
-                    <p className="text-[11px] font-mono text-neutral-500 mt-1 break-all">{eq.id}</p>
-                  </Link>
-                ))}
+                {lista.map((eq) => {
+                  const feito = !!feitos[eq.id]?.[`completo_${avaliadorId}`]
+                  return (
+                    <Link
+                      key={eq.id}
+                      href={`/prova/${eq.id}?avaliador=${avaliadorId}`}
+                      className={`block bg-[#1a1a1a] border border-[#333] border-l-4 px-3 py-3 hover:bg-[#222] ${
+                        feito ? 'border-l-emerald-500' : 'border-l-[#82181A]'
+                      }`}
+                    >
+                      <p className="text-sm font-bold truncate">{eq.nome}</p>
+                      <p className="text-[11px] font-mono text-neutral-500 mt-1 break-all">{eq.id}</p>
+                      {feito && <p className="text-[10px] uppercase text-emerald-400 mt-1 font-bold">Corrigida</p>}
+                    </Link>
+                  )
+                })}
               </div>
             </section>
           ))

@@ -14,6 +14,7 @@ import {
   CARDS_ANEXO,
   TETO_Q1,
   cardPorId,
+  correcaoCompleta,
   somarMarcacoes,
 } from '@/lib/provaVisual'
 import CardResposta from '../CardResposta'
@@ -107,7 +108,12 @@ function Area() {
         )
         await setDoc(
           doc(db, 'correcoes', 'visual', 'resultados', id),
-          { equipeId: id, [`nota_${avaliadorId}`]: pontos, atualizadoEm: em },
+          {
+            equipeId: id,
+            [`nota_${avaliadorId}`]: pontos,
+            [`completo_${avaliadorId}`]: correcaoCompleta(prox),
+            atualizadoEm: em,
+          },
           { merge: true },
         )
       } catch (e) {

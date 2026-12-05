@@ -254,7 +254,6 @@ function Area() {
               <th className="py-2 pr-2">Sala</th>
               <th className="py-2 pr-2">Equipe</th>
               {AVALIADORES.map((a) => <th key={a.id} className="py-2 pr-2">{a.nome}</th>)}
-              <th className="py-2 pr-2">Média 4</th>
               <th className="py-2 pr-2">Professores</th>
               <th className="py-2 pr-2">3ª</th>
               <th className="py-2 pr-2">Final</th>
@@ -273,7 +272,6 @@ function Area() {
                 {AVALIADORES.map((a) => (
                   <td key={a.id} className="py-2 pr-2 tabular-nums">{linha.notas[a.id]}</td>
                 ))}
-                <td className="py-2 pr-2 tabular-nums">{linha.notaA}</td>
                 <td className="py-2 pr-2">
                   <input
                     type="number"
@@ -317,8 +315,8 @@ function Area() {
           <div className="w-full max-w-md bg-[#1a1a1a] border border-[#444] p-6 space-y-4">
             <h2 className="text-lg font-bold uppercase text-amber-300">Terceira correção</h2>
             <p className="text-sm text-neutral-300">
-              Em <span className="font-bold text-white">{modal.nome}</span> a diferença entre a média dos 4
-              ({modal.notaA}) e a nota dos professores ({modal.notaProf}) é{' '}
+              Em <span className="font-bold text-white">{modal.nome}</span> a diferença entre a nota dos
+              avaliadores ({modal.notaA}) e a nota dos professores ({modal.notaProf}) é{' '}
               <span className="font-bold text-orange-400">{modal.diff}</span> (≥ {LIMIAR_DIVERGENCIA}).
             </p>
             <p className="text-sm text-neutral-400">

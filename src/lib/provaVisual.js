@@ -121,6 +121,10 @@ export function somarMarcacoes(marcacoes) {
   return Math.round(total * 100) / 100
 }
 
+export function correcaoCompleta(marcacoes) {
+  return TODOS_CARDS.every((c) => marcacoes?.[c.id] === 'verde' || marcacoes?.[c.id] === 'vermelho')
+}
+
 export const LIMIAR_DIVERGENCIA = 20
 
 export function mediaAvaliadores(notasAvaliadores) {
