@@ -192,6 +192,11 @@ function idsComRascunho(corretorId) {
   return [...ids].sort()
 }
 
+function limparRascunho(id, corretorId) {
+  localStorage.removeItem(chaveRascunho(id, corretorId))
+  localStorage.removeItem(`${PREFIXO_Q2}${id}:${corretorId}`)
+}
+
 function Titulo() {
   return (
     <div className="flex items-center gap-3 shrink-0">
@@ -299,8 +304,10 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
   const [situacao, setSituacao] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const urls = useRef([])
+  const enviando = useRef(false)
 
   useEffect(() => {
+    if (enviando.current) return
     const k = chaveRascunho(equipe.id, corretor.id)
     if (Object.keys(leitura).length) localStorage.setItem(k, JSON.stringify(leitura))
   }, [leitura, equipe.id, corretor.id])
@@ -440,12 +447,14 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
         .filter(([, c]) => Object.keys(c).length)
     )
     const q1 = { pontos: resultado.pontos, erros: resultado.erros, leitura: limpa, corretorId: corretor.id, autor: sessao.email || sessao.uid, em: new Date().toISOString() }
+    enviando.current = true
     const chave = chaveRascunho(equipe.id, corretor.id)
     const copia = localStorage.getItem(chave)
-    localStorage.removeItem(chave)
+    limparRascunho(equipe.id, corretor.id)
     try {
       await aoEnviar(equipe, 'q1', q1)
     } catch (err) {
+      enviando.current = false
       if (copia) localStorage.setItem(chave, copia)
       setSituacao(`Falha ao enviar: ${err.message}`)
       setOcupado(false)
@@ -712,6 +721,7 @@ function Board({ corretor, sessao }) {
       somou = plano
     })
     const rotulo = questao === 'q1' ? 'Q1' : 'Q2'
+    limparRascunho(equipe.id, corretor.id)
     setCorrigidas((atual) => ({ ...atual, [equipe.id]: { ...(atual[equipe.id] || {}), [questao]: dados.pontos } }))
     setRascunhos(idsComRascunho(corretor.id))
     setAberta(null)
@@ -732,10 +742,16 @@ function Board({ corretor, sessao }) {
     setAberta(null)
   }
 
-  const idsCorrigidas = Object.keys(corrigidas).sort()
-  const emRascunho = new Set(rascunhos)
-  const equipesFila = (fila?.equipes || []).filter((eq) => !emRascunho.has(eq.id))
-  const terceirasFila = (fila?.terceiras || []).filter((eq) => !emRascunho.has(eq.id))
+  const enviados = Object.entries(corrigidas)
+    .filter(([, notas]) => notas?.q1 != null || notas?.q2 != null)
+    .map(([id]) => id)
+    .sort()
+  const emEnviado = new Set(enviados)
+  const rascunhosVisiveis = rascunhos.filter((id) => !emEnviado.has(id))
+  const emRascunho = new Set(rascunhosVisiveis)
+  const equipesFila = (fila?.equipes || []).filter((eq) => !emRascunho.has(eq.id) && !emEnviado.has(eq.id))
+  const terceirasFila = (fila?.terceiras || []).filter((eq) => !emRascunho.has(eq.id) && !emEnviado.has(eq.id))
+  const salaDe = (id) => (fila?.equipes || []).find((eq) => eq.id === id)?.sala || (fila?.terceiras || []).find((eq) => eq.id === id)?.sala
 
   return (
     <div className={`${poppins.className} min-h-screen bg-cover bg-center bg-fixed text-white`} style={{ backgroundImage: `url(${FUNDO_SRC})` }}>
@@ -772,7 +788,7 @@ function Board({ corretor, sessao }) {
                 </span>
                 <span className="text-xs text-neutral-500 truncate">Salas {corretor.salas.join(', ')} · cada prova passa pelos dois professores da dupla</span>
               </div>
-              <span className="shrink-0 text-xs text-neutral-500 tabular-nums">{idsCorrigidas.length} prova(s) corrigida(s)</span>
+              <span className="shrink-0 text-xs text-neutral-500 tabular-nums">{enviados.length} prova(s) enviada(s)</span>
             </nav>
 
             {erro && <div className="mx-5 sm:mx-7 mt-5 bg-[#401313] border-l-4 border-red-500 text-red-200 text-sm px-4 py-3 rounded-none">{erro}</div>}
@@ -795,8 +811,14 @@ function Board({ corretor, sessao }) {
                   ))}
                 </Coluna>
 
-                <Coluna titulo="Rascunhos" total={rascunhos.length} vazio={!rascunhos.length && 'Nenhum rascunho'}>
-                  {rascunhos.map((id) => <Card key={id} id={id} rascunho aoAbrir={abrir} />)}
+                <Coluna titulo="Rascunhos" total={rascunhosVisiveis.length} vazio={!rascunhosVisiveis.length && 'Nenhum rascunho'}>
+                  {rascunhosVisiveis.map((id) => <Card key={id} id={id} rascunho aoAbrir={abrir} />)}
+                </Coluna>
+
+                <Coluna titulo="Enviados" total={enviados.length} vazio={!enviados.length && 'Nenhum envio'}>
+                  {enviados.map((id) => (
+                    <Card key={id} id={id} sala={salaDe(id)} notas={corrigidas[id]} aoAbrir={abrir} />
+                  ))}
                 </Coluna>
               </div>
             )}
