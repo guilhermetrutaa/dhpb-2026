@@ -86,7 +86,7 @@ function Area() {
       <header className="border-b border-[#333] bg-[#1a1a1a] px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold uppercase tracking-wide">Prova visual · Q1</h1>
-          <p className="text-xs text-neutral-400">Barra verde = você já terminou essa prova</p>
+          <p className="text-xs text-neutral-400">Barra verde = prova já corrigida (todos os cards)</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs text-neutral-400 uppercase">Avaliador</label>
@@ -115,14 +115,15 @@ function Area() {
               <h2 className="text-sm font-bold uppercase text-neutral-300 mb-3">Sala {sala || '—'}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                 {lista.map((eq) => {
-                  const feito = !!feitos[eq.id]?.[`completo_${avaliadorId}`]
+                  const r = feitos[eq.id] || {}
+                  // Os 4 corretores são a mesma nota: basta um ter terminado.
+                  const feito = AVALIADORES.some((a) => r[`completo_${a.id}`] === true)
                   return (
                     <Link
                       key={eq.id}
                       href={`/prova/${eq.id}?avaliador=${avaliadorId}`}
-                      className={`block bg-[#1a1a1a] border border-[#333] border-l-4 px-3 py-3 hover:bg-[#222] ${
-                        feito ? 'border-l-emerald-500' : 'border-l-[#82181A]'
-                      }`}
+                      className="block bg-[#1a1a1a] border border-[#333] border-l-4 px-3 py-3 hover:bg-[#222]"
+                      style={{ borderLeftColor: feito ? '#22c55e' : '#82181A' }}
                     >
                       <p className="text-sm font-bold truncate">{eq.nome}</p>
                       <p className="text-[11px] font-mono text-neutral-500 mt-1 break-all">{eq.id}</p>

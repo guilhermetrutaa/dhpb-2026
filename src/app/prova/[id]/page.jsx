@@ -84,6 +84,18 @@ function Area() {
       onSnapshot(refAvaliador(id, a.id), (snap) => {
         const marc = snap.exists() ? snap.data().cards || {} : {}
         setProgresso((atual) => ({ ...atual, [a.id]: somarMarcacoes(marc) }))
+        if (correcaoCompleta(marc)) {
+          setDoc(
+            doc(db, 'correcoes', 'visual', 'resultados', id),
+            {
+              equipeId: id,
+              [`nota_${a.id}`]: somarMarcacoes(marc),
+              [`completo_${a.id}`]: true,
+              atualizadoEm: new Date().toISOString(),
+            },
+            { merge: true },
+          ).catch(() => {})
+        }
       }),
     )
     return () => unsubs.forEach((u) => u())
