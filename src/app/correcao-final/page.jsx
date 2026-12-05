@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import Link from 'next/link'
 import { Poppins } from 'next/font/google'
 import { onAuthStateChanged, signOut } from 'firebase/auth'
-import { collection, doc, getDoc, getDocs, limit, query, runTransaction, where } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, limit, query, runTransaction } from 'firebase/firestore'
 
 import { auth, db } from '@/lib/firebase'
 import { avaliarBanca, professorFinal } from '@/lib/bancaFinal'
@@ -620,16 +620,32 @@ function Board({ corretor, sessao }) {
   useEffect(() => {
     comToken('/api/correcao-final/chave').then(setChave).catch((e) => setErro(e.message))
     comToken('/api/correcao-final/fila').then(setFila).catch((e) => setErro((atual) => atual || e.message))
-    const filaCorrecao = (campo) => getDocs(query(collection(db, 'correcoes', 'final', 'correcoes'), where(campo, '==', corretor.id), limit(300)))
-    Promise.all([filaCorrecao('q1.corretorId'), filaCorrecao('q2.corretorId')])
-      .then(([q1, q2]) => {
+  }, [])
+
+  useEffect(() => {
+    if (!fila) return
+    const ids = [...new Set([...(fila.equipes || []), ...(fila.terceiras || [])].map((eq) => eq.id))]
+    if (!ids.length) {
+      setCorrigidas({})
+      return
+    }
+    Promise.all(ids.map((id) => getDoc(refCorrecao(id))))
+      .then((snaps) => {
         const mapa = {}
-        q1.docs.forEach((d) => { mapa[d.id] = { q1: d.data().q1?.pontos } })
-        q2.docs.forEach((d) => { mapa[d.id] = { ...(mapa[d.id] || {}), q2: d.data().q2?.pontos } })
+        for (const snap of snaps) {
+          if (!snap.exists()) continue
+          const data = snap.data()
+          if (data.rubrica && data.rubrica !== RUBRICA_PROVA_FINAL) continue
+          const meu = data.porCorretor?.[corretor.id] || {}
+          const q1 = meu.q1?.pontos ?? (data.q1?.corretorId === corretor.id ? data.q1.pontos : undefined)
+          const q2 = meu.q2?.pontos ?? (data.q2?.corretorId === corretor.id ? data.q2.pontos : undefined)
+          if (typeof q1 !== 'number' && typeof q2 !== 'number') continue
+          mapa[snap.id] = { q1, q2 }
+        }
         setCorrigidas(mapa)
       })
       .catch((e) => console.error('[correcao-final] corrigidas:', e))
-  }, [corretor.id])
+  }, [fila, corretor.id])
 
   const abrir = useCallback(async (idBruto) => {
     const id = String(idBruto || '').trim()
@@ -749,8 +765,8 @@ function Board({ corretor, sessao }) {
   const emEnviado = new Set(enviados)
   const rascunhosVisiveis = rascunhos.filter((id) => !emEnviado.has(id))
   const emRascunho = new Set(rascunhosVisiveis)
-  const equipesFila = (fila?.equipes || []).filter((eq) => !emRascunho.has(eq.id) && !emEnviado.has(eq.id))
-  const terceirasFila = (fila?.terceiras || []).filter((eq) => !emRascunho.has(eq.id) && !emEnviado.has(eq.id))
+  const equipesFila = fila?.equipes || []
+  const terceirasFila = fila?.terceiras || []
   const salaDe = (id) => (fila?.equipes || []).find((eq) => eq.id === id)?.sala || (fila?.terceiras || []).find((eq) => eq.id === id)?.sala
 
   return (
@@ -800,7 +816,7 @@ function Board({ corretor, sessao }) {
               <div className="flex-1 min-h-0 flex gap-4 p-5 sm:p-7 overflow-x-auto bg-[#111]">
                 <Coluna titulo={`Salas ${corretor.salas[0]} a ${corretor.salas.at(-1)}`} total={fila ? equipesFila.length : undefined} vazio={fila && !equipesFila.length && 'Nenhuma prova nestas salas'}>
                   {equipesFila.map((eq) => (
-                    <Card key={eq.id} id={eq.id} sala={eq.sala} notas={corrigidas[eq.id]} aoAbrir={abrir} />
+                    <Card key={eq.id} id={eq.id} sala={eq.sala} notas={corrigidas[eq.id]} rascunho={!corrigidas[eq.id] && emRascunho.has(eq.id)} aoAbrir={abrir} />
                   ))}
                   {!fila && <p className="text-xs font-bold uppercase text-neutral-600 text-center py-8">Carregando salas…</p>}
                 </Coluna>
