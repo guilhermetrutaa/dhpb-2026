@@ -49,7 +49,7 @@ Nota, `df`, gabarito, Groq, `q2.jsx`, `firebase.js`, `AuthContext`, ranking, `me
 
 `npm run scan:pendrive` procura unidades com `FINAL_DHPB` ou `SALA1`, espera o PDF estabilizar, lê o texto, identifica o ID, valida a sala, renomeia, arquiva o original, aplica a tarja e sobe o tarjado. `--once` processa uma vez; `--dry-run` gera prévias e relatório sem subir nem renomear.
 
-O ID é lido da camada de texto, sem IA. Se o PDF não tiver texto, o operador pode renomear para `{ID}.pdf`; o nome vira o fallback. O relatório fica em `C:\DHPB\scans\pendrive\relatorio.html`.
+O ID é lido da camada de texto. Se o PDF for só imagem, o watcher lê a faixa do topo com visão e só aceita um ID de finalista. O nome `{ID}.pdf` continua sendo o fallback manual. O nome automático da Kyocera (`doc` + números) não é ID. O relatório fica em `C:\DHPB\scans\pendrive\relatorio.html`.
 
 ## Required reading
 

@@ -58,10 +58,21 @@ function Botao({ ativo, children, onClick }) {
   )
 }
 
-export default function Questao2({ equipe, corretor, sessao, sugerida, lida, aoEnviar }) {
+export default function Questao2({ equipe, corretor, sessao, sugerida, lida, auto, aoEnviar }) {
   const [parteA, setParteA] = useState(() => estadoInicial(equipe, corretor.id, sugerida).parteA || {})
   const [criterios, setCriterios] = useState(() => estadoInicial(equipe, corretor.id, sugerida).criterios || {})
   const [conceitos, setConceitos] = useState(() => estadoInicial(equipe, corretor.id, sugerida).conceitos ?? null)
+
+  useEffect(() => {
+    if (!sugerida?.artista && !sugerida?.obra) return
+    setParteA((atual) => {
+      const prox = { ...atual }
+      let mudou = false
+      if (sugerida.artista && typeof atual.artista !== 'boolean') { prox.artista = true; mudou = true }
+      if (sugerida.obra && typeof atual.obra !== 'boolean') { prox.obra = true; mudou = true }
+      return mudou ? prox : atual
+    })
+  }, [sugerida])
   const [situacao, setSituacao] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const timer = useRef(null)
@@ -95,6 +106,7 @@ export default function Questao2({ equipe, corretor, sessao, sugerida, lida, aoE
     setSituacao('enviando…')
     const q2 = {
       pontos: nota,
+      itemB: somarQ2({ criterios, conceitos }),
       parteA,
       criterios,
       conceitos,
@@ -117,30 +129,6 @@ export default function Questao2({ equipe, corretor, sessao, sugerida, lida, aoE
   }
 
   return (
-    <>
-      <div className="w-1/2 min-w-0 border-r border-neutral-300 bg-white flex flex-col">
-        <header className="px-5 py-4 border-b-2 border-neutral-300 shrink-0">
-          <h2 className="text-xl font-bold text-neutral-900 uppercase">Portfólio da equipe</h2>
-          <p className="text-sm font-medium text-neutral-600 mt-1">Confira a parte A com o que está escrito na prova. O texto fica no papel.</p>
-        </header>
-        <div className="flex-1 overflow-y-auto p-5 space-y-6 bg-neutral-50">
-          <div className="bg-white border border-neutral-300 px-4 py-3">
-            <p className="text-xs font-bold uppercase text-neutral-500">Artista no portfólio</p>
-            <p className="text-lg font-bold text-neutral-900 mt-1">{equipe.artista || 'Não informado no portfólio'}</p>
-            {lida?.artista && <p className="text-sm text-neutral-600 mt-2">Lido na prova: {lida.artista}</p>}
-          </div>
-          <div className="bg-white border border-neutral-300 px-4 py-3">
-            <p className="text-xs font-bold uppercase text-neutral-500">Obra da seção 2</p>
-            <p className="text-base font-bold text-neutral-900 mt-1">{equipe.obra2 || 'Não informada no portfólio'}</p>
-          </div>
-          <div className="bg-white border border-neutral-300 px-4 py-3">
-            <p className="text-xs font-bold uppercase text-neutral-500">Obra da seção 3</p>
-            <p className="text-base font-bold text-neutral-900 mt-1">{equipe.obra3 || 'Não informada no portfólio'}</p>
-            {lida?.obra && <p className="text-sm text-neutral-600 mt-2">Obra lida na prova: {lida.obra}</p>}
-          </div>
-        </div>
-      </div>
-
       <div className="w-1/2 min-w-0 bg-neutral-100 flex flex-col">
         <header className="px-5 py-4 border-b-2 border-neutral-300 shrink-0 bg-white">
           <h2 className="text-xl font-bold font-mono text-neutral-900 truncate">{equipe.id}</h2>
@@ -148,6 +136,15 @@ export default function Questao2({ equipe, corretor, sessao, sugerida, lida, aoE
         </header>
 
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-8">
+          {auto}
+          <div className="bg-white border border-neutral-300 px-4 py-3 space-y-2">
+            <p className="text-xs font-bold uppercase text-neutral-500">Portfólio da fase 4</p>
+            <p className="text-sm font-bold text-neutral-900">Artista: {equipe.artista || 'não informado'}</p>
+            <p className="text-sm text-neutral-800">Obra 2: {equipe.obra2 || 'não informada'}</p>
+            <p className="text-sm text-neutral-800">Obra 3: {equipe.obra3 || 'não informada'}</p>
+            {lida?.artista && <p className="text-sm text-neutral-600">Lido na prova: {lida.artista}</p>}
+            {lida?.obra && <p className="text-sm text-neutral-600">Obra lida: {lida.obra}</p>}
+          </div>
           {(lida?.artista || lida?.obra) && (
             <div className="text-xs bg-[#e7f1ff] border-l-4 border-[#007bff] text-[#004085] px-4 py-3 rounded-none font-medium">
               A leitura só marcou sim onde o texto coincidiu com o portfólio. O restante da parte A fica para você.
@@ -265,6 +262,5 @@ export default function Questao2({ equipe, corretor, sessao, sugerida, lida, aoE
           </button>
         </footer>
       </div>
-    </>
   )
 }

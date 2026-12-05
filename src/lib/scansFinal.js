@@ -6,6 +6,7 @@ export {
   chaveOk,
   novoPublicId,
   publicIdConfere,
+  variantesPublicId,
   assinarCloudinary,
   urlRaw,
   cabecalhoPdf,

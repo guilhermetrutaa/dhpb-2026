@@ -68,7 +68,10 @@ function casarNome(lido, esperado) {
   const a = normalizarNome(lido)
   const b = normalizarNome(esperado)
   if (a.length < 4 || b.length < 4) return false
-  return a === b || a.includes(b) || b.includes(a)
+  if (a === b || a.includes(b) || b.includes(a)) return true
+  const aa = a.replace(/ /g, '')
+  const bb = b.replace(/ /g, '')
+  return aa.length >= 8 && bb.length >= 8 && (aa === bb || aa.includes(bb) || bb.includes(aa))
 }
 
 /** Só marca `true` quando a leitura bate com o portfólio. O resto fica para o professor. */

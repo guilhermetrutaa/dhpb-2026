@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { escolherId } from './idImagem.js'
 import { idDosItens, lerIdDoPdf } from './idPdf.js'
 import { aplicarTarja } from './tarja.js'
 import {
@@ -11,6 +12,8 @@ import {
   lerMascara,
   passoEstavel,
   temEof,
+  urlRaw,
+  variantesPublicId,
 } from './regras.js'
 
 const id = 'LhT2fV3JvyQhZU8PrSFl'
@@ -18,6 +21,18 @@ assert.equal(idDoArquivo(`${id}.pdf`), id)
 assert.equal(idDoArquivo('curto.pdf'), '')
 assert.equal(idDoArquivo('../etc.pdf'), '')
 assert.equal(idDoArquivo(`${id}.PDF`), id)
+assert.equal(idDoArquivo('doc02739420261205100749.pdf'), '')
+const publico = 'scans/rbiHOKX5ZzyhzRBDkPWw/0123456789abcdef0123456789abcdef'
+assert.deepEqual(variantesPublicId(publico), [publico, `${publico}.pdf`])
+assert.deepEqual(variantesPublicId(`${publico}.pdf`), [`${publico}.pdf`])
+assert.equal(urlRaw('demo', publico), `https://res.cloudinary.com/demo/raw/upload/${publico}.pdf`)
+assert.equal(urlRaw('demo', `${publico}.pdf`), `https://res.cloudinary.com/demo/raw/upload/${publico}.pdf`)
+const finalistasOcr = ['rbiHOKX5ZzyhzRBDkPWw', 'RlUGaQYn0PWnoyE4DuUl', 'gX9M0UxqtBILzqwbdmJH']
+assert.equal(escolherId('ID rbIHOKx5z2yhpzRBDkPMw SALA 8', finalistasOcr), 'rbiHOKX5ZzyhzRBDkPWw')
+assert.equal(escolherId('rbjHOKX5ZYZHRBDKPW', finalistasOcr), 'rbiHOKX5ZzyhzRBDkPWw')
+assert.equal(escolherId('texto sem id', finalistasOcr), '')
+assert.equal(escolherId('ID YcahXj 5VAY SALA 2', ['YcahXj9NaIggG7Pj5VAY', '6I25RVT1LzlSUbpVvqd9']), 'YcahXj9NaIggG7Pj5VAY')
+assert.equal(escolherId('ID YcahXj 5VAY SALA 2', ['YcahXj9NaIggG7Pj5VAY', 'YcahXj0000000000005VAY']), '')
 assert.equal(idDoAnexo(`${id}.pdf`, 'outro'), id)
 assert.equal(idDoAnexo('scan.pdf', `Prova ${id}`), id)
 assert.equal(idDoAnexo('scan.pdf', `${id} e AbCdEfGhIj1234567890`), '')
@@ -111,5 +126,13 @@ comIdNaPagina2.addPage([596, 842])
 const segunda = comIdNaPagina2.addPage([596, 842])
 segunda.drawText(`ID ${id}    SALA 1`, { x: 100, y: 810, size: 10, font: fonte2 })
 assert.deepEqual(await lerIdDoPdf(Buffer.from(await comIdNaPagina2.save())), [id])
+
+const { acharAdesivos } = await import('./adesivos.js')
+const falso = {
+  w: 800,
+  h: 1200,
+  preto: (x, y) => (x >= 40 && x < 320 && y >= 200 && y < 290) || (x >= 40 && x < 320 && y >= 420 && y < 510),
+}
+assert.equal(acharAdesivos(falso).length, 2)
 
 console.log('check ok')

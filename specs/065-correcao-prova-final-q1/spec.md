@@ -28,7 +28,7 @@ A comissão quer corrigir rápido: cada adesivo tem um código impresso; a IA l�
 - **Prova:** a comissão numera as lacunas (1–16) e as caixas do anexo (A1–A12) no Word, para ancorar a leitura da IA.
 - **Leitura:** IA (Groq vision) pré-preenche; o corretor confere e edita antes de enviar.
 - **Banca:** 1 correção fecha o veredito. Qualquer um dos 7 corrige qualquer ID; as pilhas são divididas fisicamente.
-- **Segredo:** chave e gabarito ficam em arquivo só do servidor. A rota da chave exige token Firebase, `PROVA_FINAL_LIBERA_EM` (padrão 05/12/2026 12:00 -03:00) e `PROVA_FINAL_GABARITO=1`. Sem essa variável a rota responde 403: ninguém lê o gabarito até ordem explícita (30/11/2026).
+- **Segredo:** chave e gabarito ficam em arquivo só do servidor. A rota da chave exige token Firebase e `PROVA_FINAL_GABARITO=1`. Sem essa variável a rota responde 403: ninguém lê o gabarito até ordem explícita (30/11/2026). A trava de horário saiu em 05/12/2026.
 - **Imagens:** não são guardadas. Nada de Cloudinary nem Firestore.
 - **Anonimato de tela:** o corretor vê só o ID da capa.
 - **Itens:** 18 nomes (Zé Ramalho mantido) e 10 conceitos. Sobram 9 nomes + 3 conceitos para as 12 caixas do anexo; todas ocupadas. Um adesivo por caixa.
@@ -93,7 +93,7 @@ Não altera `/correcao` do portfólio, `correcoes/fase4`, rubrica `banners-2026-
 - [ ] IA pré-preenche as posições; corretor edita qualquer uma
 - [ ] Erros e nota recalculam ao vivo; código desconhecido bloqueia o envio
 - [ ] Envio grava veredito `fechado` que o "Encerrar correção" aceita
-- [x] Chave não está no bundle do cliente (grep em `.next/static` vazio) e a rota recusa antes de `PROVA_FINAL_LIBERA_EM`
+- [x] Chave não está no bundle do cliente (grep em `.next/static` vazio). A trava de horário saiu em 05/12/2026; a rota ainda exige token e `PROVA_FINAL_GABARITO=1`
 - [x] `node src/lib/provaFinal.test.mjs` passa
 - [x] Cota Spark: nenhuma query nova sem filtro no path do participante
 - [x] `npm run build` código 0

@@ -12,6 +12,8 @@ export function idDoArquivo(nome) {
   const m = /^([A-Za-z0-9]{10,28})\.pdf$/i.exec(String(nome || ''))
   if (!m) return ''
   const id = m[1]
+  // A Kyocera grava doc + números (doc02739420261205100749.pdf). Isso não é ID.
+  if (/^doc\d+$/i.test(id)) return ''
   return validarId(id) ? id : ''
 }
 
@@ -51,13 +53,22 @@ export function publicIdConfere(equipeId, publicId) {
   return !!(m && m[1] === equipeId)
 }
 
+/** O raw da Cloudinary às vezes guarda o mesmo arquivo com `.pdf` no public_id. */
+export function variantesPublicId(publicId) {
+  const id = String(publicId || '')
+  if (!id) return []
+  return id.endsWith('.pdf') ? [id] : [id, `${id}.pdf`]
+}
+
 export function assinarCloudinary(params, secret) {
   const toSign = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join('&')
   return createHash('sha1').update(toSign + secret).digest('hex')
 }
 
 export function urlRaw(cloud, publicId) {
-  return `https://res.cloudinary.com/${cloud}/raw/upload/${publicId}.pdf`
+  const id = String(publicId || '')
+  const caminho = id.endsWith('.pdf') ? id : `${id}.pdf`
+  return `https://res.cloudinary.com/${cloud}/raw/upload/${caminho}`
 }
 
 export function cabecalhoPdf(buf) {

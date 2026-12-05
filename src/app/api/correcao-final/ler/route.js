@@ -1,98 +1,120 @@
+import { spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { NextResponse } from 'next/server'
 import { CHAVE, autorizar } from '../chave.js'
+import { getAccessToken } from '@/lib/admin/main-auth-rest'
 import { indexarChave, normalizarCodigo } from '@/lib/provaFinal'
+import { urlRaw, validarId } from '@/lib/scansFinal'
+import { codigosDasLinhas, ocrSpace, parteADasLinhas } from '@/lib/ocrProva'
 
-// Uma página por chamada. O cliente reduz a imagem. 600 tokens cabem no teto gratuito
-// de saída (1000/min); 2048 fazia a Groq recusar o pedido.
-const MAX_CHARS = 4_000_000
-const MAX_TOKENS = 600
+const MAX_CHARS = 1_400_000
 
-const PROMPT = `Você lê UMA página escaneada da prova final do DHPB.
-As caixas não têm número impresso.
-Leia cada adesivo na ordem em que aparece, de cima para baixo e da esquerda para a direita.
-De cada adesivo copie só o código N-XXX ou C-XXX. Ignore o nome e o conceito.
-Caixa sem adesivo: string vazia, para não deslocar as seguintes.
-Se a página for o cabeçalho da questão 2, copie "Nome do artista" e "Obra analisada". Não transcreva a redação.
-Responda só JSON:
-{"codigos":["C-AXB","N-P46",""],"parteA":{"artista":"","obra":""}}
-Não invente código. Página sem adesivo: "codigos" vazio.`
+export const maxDuration = 60
 
-function extrairJson(texto) {
-  const limpo = String(texto || '').replace(/<think>[\s\S]*?<\/think>/g, '')
-  const ini = limpo.indexOf('{')
-  const fim = limpo.lastIndexOf('}')
-  return ini >= 0 && fim > ini ? JSON.parse(limpo.slice(ini, fim + 1)) : {}
-}
-
-function textoCurto(s) {
-  return String(s || '').replace(/\s+/g, ' ').trim().slice(0, 200)
-}
-
-function sanear(bruto) {
+function sanear(linhas) {
   const idx = indexarChave(CHAVE)
   const codigos = []
   const ignorados = []
-  const lista = Array.isArray(bruto?.codigos) ? bruto.codigos : []
-  for (const item of lista) {
-    const codigo = normalizarCodigo(typeof item === 'string' ? item : item?.codigo)
+  for (const item of codigosDasLinhas(linhas)) {
+    const codigo = normalizarCodigo(item)
     codigos.push(codigo)
     if (codigo && !idx[codigo]) ignorados.push(codigo)
   }
-  const parteA = {}
-  const artista = textoCurto(bruto?.parteA?.artista)
-  const obra = textoCurto(bruto?.parteA?.obra)
-  if (artista) parteA.artista = artista
-  if (obra) parteA.obra = obra
-  return { codigos, parteA, ignorados }
+  return { codigos, parteA: parteADasLinhas(linhas), ignorados }
+}
+
+function respostaPronta(codigos, parteA) {
+  const idx = indexarChave(CHAVE)
+  const lista = (codigos || []).map((c) => normalizarCodigo(c))
+  const preenchidos = lista.filter(Boolean)
+  return {
+    codigos: lista,
+    parteA: parteA || {},
+    ignorados: preenchidos.filter((c) => !idx[c]),
+  }
+}
+
+function lerForaDoNext(pdf) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dhpb-ler-'))
+  const arquivo = path.join(dir, 'prova.pdf')
+  const saida = path.join(dir, 'lido.json')
+  writeFileSync(arquivo, pdf)
+  const script = path.join(process.cwd(), 'scripts', 'kyocera-watcher', 'ler-um.js')
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script, arquivo, saida], {
+      cwd: process.cwd(),
+      env: process.env,
+      windowsHide: true,
+    })
+    let erro = ''
+    child.stderr.on('data', (pedaco) => {
+      erro += pedaco
+    })
+    const prazo = setTimeout(() => {
+      child.kill()
+      reject(new Error('leitura demorou'))
+    }, 55_000)
+    child.on('close', (code) => {
+      clearTimeout(prazo)
+      try {
+        if (code !== 0) throw new Error(erro.trim() || `node ${code}`)
+        resolve(JSON.parse(readFileSync(saida, 'utf8')))
+      } catch (err) {
+        reject(err)
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+  })
+}
+
+async function pdfDaEquipe(id) {
+  const { token, projectId } = await getAccessToken()
+  const docUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/correcoes/final/scans/${id}`
+  const res = await fetch(docUrl, { headers: { Authorization: `Bearer ${token}` } })
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`firestore ${res.status}`)
+  const publicId = (await res.json())?.fields?.publicId?.stringValue || ''
+  if (!publicId) return null
+  const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME
+  const arquivo = await fetch(urlRaw(cloud, publicId))
+  if (!arquivo.ok) throw new Error(`pdf ${arquivo.status}`)
+  return Buffer.from(await arquivo.arrayBuffer())
 }
 
 export async function POST(req) {
   const auth = await autorizar(req)
   if (auth.erro) return NextResponse.json({ erro: auth.erro }, { status: auth.status })
 
-  const apiKey = process.env.GROQ_API_KEY
-  if (!apiKey) return NextResponse.json({ erro: 'GROQ_API_KEY não configurada.' }, { status: 500 })
+  const apiKey = process.env.OCR_SPACE_API_KEY
+  if (!apiKey) return NextResponse.json({ erro: 'OCR_SPACE_API_KEY não configurada.' }, { status: 500 })
 
-  const { imagem } = await req.json().catch(() => ({}))
+  const corpo = await req.json().catch(() => ({}))
+  if (corpo.equipeId) {
+    if (!validarId(corpo.equipeId)) return NextResponse.json({ erro: 'ID inválido.' }, { status: 400 })
+    try {
+      const pdf = await pdfDaEquipe(corpo.equipeId)
+      if (!pdf) return NextResponse.json({ erro: 'Sem scan desta prova.' }, { status: 404 })
+      const lido = await lerForaDoNext(pdf)
+      return NextResponse.json(respostaPronta(lido.codigos, lido.parteA))
+    } catch (err) {
+      console.error('[correcao-final/ler] pdf', err)
+      return NextResponse.json({ erro: 'A leitura não conseguiu ver este PDF. Preencha à mão.' }, { status: 502 })
+    }
+  }
+
+  const { imagem } = corpo
   if (typeof imagem !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(imagem) || imagem.length > MAX_CHARS) {
     return NextResponse.json({ erro: 'Imagem inválida ou grande demais.' }, { status: 400 })
   }
 
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b',
-        temperature: 0,
-        max_completion_tokens: MAX_TOKENS,
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: PROMPT },
-              { type: 'image_url', image_url: { url: imagem } },
-            ],
-          },
-        ],
-      }),
-    })
-    if (!res.ok) {
-      const texto = await res.text().catch(() => '')
-      console.error('[correcao-final/ler] groq', res.status, texto.slice(0, 300))
-      return NextResponse.json({ erro: `A IA recusou a imagem (${res.status}). Preencha à mão.` }, { status: 502 })
-    }
-    const data = await res.json()
-    let bruto = {}
-    try {
-      bruto = extrairJson(data?.choices?.[0]?.message?.content)
-    } catch {
-      return NextResponse.json({ codigos: [], parteA: {}, ignorados: [], aviso: 'A IA não devolveu um JSON legível.' })
-    }
-    return NextResponse.json(sanear(bruto))
+    const linhas = await ocrSpace(imagem, apiKey)
+    return NextResponse.json(sanear(linhas))
   } catch (err) {
     console.error('[correcao-final/ler]', err)
-    return NextResponse.json({ erro: 'A IA não conseguiu ler esta página. Preencha à mão.' }, { status: 502 })
+    return NextResponse.json({ erro: 'A leitura não conseguiu ver esta página. Preencha à mão.' }, { status: 502 })
   }
 }

@@ -84,7 +84,6 @@ Este documento relaciona todos os serviços e APIs externas integradas à plataf
 | `GROQ_API_KEY` | Server Only | Sim | Chave de acesso à API do Groq |
 | `GROQ_MODEL` | Server Only | Opcional | Modelo Groq (`llama-3.1-8b-instant` default) |
 | `GROQ_VISION_MODEL` | Server Only | Opcional | Modelo de visão da `/correcao-final` (`qwen/qwen3.8-27b` default, spec 065) |
-| `PROVA_FINAL_LIBERA_EM` | Server Only | Opcional | ISO de quando a correção da final aceita sessão (default `2026-12-05T12:00:00-03:00`). Não abre o gabarito. |
 | `PROVA_FINAL_GABARITO` | Server Only | Opcional | `1` entrega a chave em `GET /api/correcao-final/chave`. Sem isso a rota responde 403 (decisão de 30/11/2026). |
 | `SCAN_INGEST_KEY` | Server Only | Opcional | Header `x-api-key` do PC que sobe o scan da prova final. Sem ela, `POST /api/correcao-final/scans` responde 401. |
 | `CLOUDINARY_API_KEY` | Server Only | Opcional | Assina o upload raw do scan. Não usar o preset unsigned. |

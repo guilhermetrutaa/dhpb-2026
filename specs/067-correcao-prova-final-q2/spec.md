@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Slug | `067-correcao-prova-final-q2` |
-| Status | implementada (plano confirmado em 03/12/2026). A aba da rubrica abre junto com a chave, depois do fim da prova |
+| Status | implementada (plano confirmado em 03/12/2026). A aba da rubrica abre junto com a chave. A trava de horário saiu em 05/12/2026 |
 | Firebase | principal |
 
 Substitui a fórmula da Questão 1 da spec 065 (desconto sobre 100). O veredito da 065 já previa a Q2 em `QUESTOES_ATIVAS`.
@@ -65,7 +65,7 @@ Não altera `/correcao` do portfólio, `correcoes/fase4`, `chave.js`, `encerrarF
 - [x] Q2 com tudo no máximo = 64; `pendentesQ2` bloqueia o envio enquanto faltar critério, parte A ou conceitos
 - [x] Enviar só uma questão deixa o veredito `aguardando-questoes` (o `df` só grava com status `fechado`, regra já da transação)
 - [x] Reenviar uma questão não apaga a outra (a transação relê o doc e reescreve as duas)
-- [ ] A tela da Q2 mostra artista e as duas obras, e não mostra escola (código pronto; o quadro só abre depois de `PROVA_FINAL_LIBERA_EM`, conferido em 03/12 com a conta da Glayds: a página entra e recusa a chave)
+- [ ] A tela da Q2 mostra artista e as duas obras, e não mostra escola (código pronto; em 03/12 a trava de horário recusava a chave na conta da Glayds. Essa trava saiu em 05/12/2026)
 - [x] `node src/lib/provaFinal.test.mjs` passa
 - [x] Cota Spark: a query nova tem `where` e `limit`
 - [x] `npm run build` código 0

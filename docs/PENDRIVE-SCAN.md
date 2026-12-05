@@ -105,9 +105,13 @@ não divide e não altera o original.
 3. O ID lido tem de estar na lista de equipes com `aprovadoAte = fase_final`.
    Se não estiver, o arquivo não sobe.
 
-PDF que é só imagem, sem camada de texto, não tem ID legível. Nesse caso,
-renomeie o arquivo para `{ID}.pdf` e rode de novo. É o único caso que ainda
-depende de intervenção manual.
+PDF que é só imagem, sem camada de texto, lê a linha do topo (o código entre
+`ID` e `SALA`) com o RapidOCR. Se essa leitura não trouxer um código, tenta o OCR
+do Windows e, ainda vazio, a mesma faixa vai para o Gemini e, sem crédito, para o Groq. O ID lido precisa ser de uma finalista. Se a leitura não
+fechar, renomeie o arquivo para `{ID}.pdf` e rode de novo.
+
+O vigilante só sobe o PDF. Os adesivos, o artista e a obra são lidos quando o
+professor abre a prova e clica em Ler PDF.
 
 ## Validações antes do upload
 
@@ -145,7 +149,7 @@ Status:
 
 | Código | O que fazer |
 |---|---|
-| `id_nao_lido` | PDF sem texto; renomeie para `{ID}.pdf` |
+| `id_nao_lido` | A faixa do topo não fechou um ID; renomeie para `{ID}.pdf` |
 | `equipe_desconhecida` | O ID lido não é de equipe finalista |
 | `nao_finalista` | O ID do nome do arquivo não está na final |
 | `sala_divergente` | O PDF está em `SALA{n}`, mas a equipe é de outra sala |

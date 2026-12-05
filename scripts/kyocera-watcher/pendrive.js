@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameS
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { lerIdNaImagem } from './idImagem.js'
 import { lerIdDoPdf } from './idPdf.js'
 import { MAX_BYTES, cabecalhoPdf, idDoArquivo, lerMascara, passoEstavel, temEof } from './regras.js'
 import { aplicarTarja } from './tarja.js'
@@ -262,7 +263,14 @@ async function processar(arquivo, sala, st) {
     } else if (candidatos.length) {
       return falha('equipe_desconhecida', `ID lido: ${[...new Set(candidatos)].join(', ')}`, base)
     } else {
-      return falha('id_nao_lido', 'PDF sem texto; renomeie para {ID}.pdf', base)
+      const visto = await lerIdNaImagem(bytes, finais.keys())
+      if (visto.erro && !visto.id) {
+        return falha('id_nao_lido', visto.erro, { ...base, retentavel: true })
+      }
+      if (!visto.id) {
+        return falha('id_nao_lido', visto.texto ? `OCR: ${visto.texto}` : 'PDF sem texto; renomeie para {ID}.pdf', base)
+      }
+      id = visto.id
     }
   }
 
@@ -346,6 +354,7 @@ async function processar(arquivo, sala, st) {
   } catch (err) {
     return falha('upload', err.message, { ...base, id, equipe: equipe.nome, retentavel: true, detalhe: aviso })
   }
+  console.log(`[pendrive] upload ${up.data?.public_id || ''} cloud=${up.data?.bytes} local=${tarjado.pdf.length}`)
   if (!up.ok) {
     return falha('cloudinary', `${up.status} ${up.data?.error?.message || ''}`.trim(), {
       ...base,
@@ -377,7 +386,11 @@ async function processar(arquivo, sala, st) {
     })
   }
 
-  ledger[id] = { bytes: st.size, mtimeMs: st.mtimeMs, em: new Date().toISOString() }
+  ledger[id] = {
+    bytes: st.size,
+    mtimeMs: st.mtimeMs,
+    em: new Date().toISOString(),
+  }
   salvarLedger()
 
   const copia = path.join(DADOS, 'processados', sala ? `SALA${sala}` : 'FINAL_DHPB', `${id}.pdf`)

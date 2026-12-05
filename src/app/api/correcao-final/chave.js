@@ -4,8 +4,6 @@
 
 import { verificarTokenFirebase } from '@/lib/support/server/verify-token'
 
-const LIBERA_EM = Date.parse(process.env.PROVA_FINAL_LIBERA_EM || '2026-12-05T12:00:00-03:00')
-
 const A = (id, rotulo, nome) => ({ id, rotulo, nome: `N-${nome}` })
 const C = (id, rotulo, codigo) => ({ id, rotulo, codigo: `C-${codigo}` })
 
@@ -64,12 +62,11 @@ export const CHAVE = {
   },
 }
 
-/** Token Firebase do projeto principal + trava de horário. Devolve `{ erro, status }` ou `{ uid }`. */
+/** Token Firebase do projeto principal. Devolve `{ erro, status }` ou `{ uid }`. */
 export async function autorizar(req) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')
   try {
     const payload = await verificarTokenFirebase(token)
-    if (Date.now() < LIBERA_EM) return { erro: 'A correção só abre depois do fim da prova.', status: 403 }
     return { uid: payload.sub }
   } catch {
     return { erro: 'Sessão inválida. Entre de novo em /correcao.', status: 401 }
