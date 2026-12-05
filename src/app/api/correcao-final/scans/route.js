@@ -134,6 +134,7 @@ export async function GET(req) {
   if (auth.erro) return NextResponse.json({ erro: auth.erro }, { status: auth.status })
 
   const id = new URL(req.url).searchParams.get('id') || ''
+  const arquivo = new URL(req.url).searchParams.get('arquivo') === '1'
   if (!validarId(id)) return NextResponse.json({ erro: 'ID inválido.' }, { status: 400 })
 
   const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME
@@ -142,6 +143,13 @@ export async function GET(req) {
   try {
     const doc = await lerScan(id)
     if (!doc?.publicId) return NextResponse.json({ erro: 'Sem scan desta prova.' }, { status: 404 })
+    if (arquivo) {
+      const pdf = await fetch(urlRaw(cloud, doc.publicId))
+      if (!pdf.ok) return NextResponse.json({ erro: 'Sem scan desta prova.' }, { status: 502 })
+      return new NextResponse(await pdf.arrayBuffer(), {
+        headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' },
+      })
+    }
     return NextResponse.json(
       { url: urlRaw(cloud, doc.publicId), recebidoEm: doc.recebidoEm, adesivos: listaAdesivos(doc.adesivos), parteA: parteADe(doc.parteA) },
       { headers: { 'Cache-Control': 'no-store' } },

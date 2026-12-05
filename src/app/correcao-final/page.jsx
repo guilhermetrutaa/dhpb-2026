@@ -31,6 +31,18 @@ const PREFIXO_RASCUNHO = `correcao-final-rascunho:${RUBRICA_PROVA_FINAL}:`
 const chaveRascunho = (id, corretorId) => `${PREFIXO_RASCUNHO}${id}:${corretorId}`
 const ROTULO_CAMPO = { codigo: 'Código' }
 
+async function jpegDaPagina(page) {
+  const base = page.getViewport({ scale: 1 })
+  const escala = Math.min(1.5, 1100 / base.width)
+  const vp = page.getViewport({ scale: escala })
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.floor(vp.width)
+  canvas.height = Math.floor(vp.height)
+  await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp }).promise
+  const cheio = canvas.toDataURL('image/jpeg', 0.55)
+  return cheio.length > 1_300_000 ? canvas.toDataURL('image/jpeg', 0.35) : cheio
+}
+
 async function comToken(url, init = {}) {
   const token = await auth.currentUser.getIdToken()
   const res = await fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } })
@@ -221,20 +233,51 @@ function Prova({ equipe, chave, corretor, sessao, aoFechar, aoEnviar }) {
     setOcupado(true)
     setSituacao('Lendo o PDF…')
     try {
-      const corpo = await comToken('/api/correcao-final/ler', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ equipeId: equipe.id }),
+      const token = await auth.currentUser.getIdToken()
+      const arquivo = await fetch(`/api/correcao-final/scans?id=${encodeURIComponent(equipe.id)}&arquivo=1`, {
+        headers: { Authorization: `Bearer ${token}` },
       })
-      const codigos = corpo.codigos || []
-      const parte = corpo.parteA || {}
+      if (!arquivo.ok) {
+        const falha = await arquivo.json().catch(() => ({}))
+        throw new Error(falha.erro || `Erro ${arquivo.status}`)
+      }
+      const pdfjs = await import(/* webpackIgnore: true */ 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs')
+      pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs'
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()) }).promise
+      const codigos = []
+      const ignorados = []
+      let parte = {}
+      const ultima = Math.min(doc.numPages, 4)
+      for (let n = 2; n <= ultima; n++) {
+        setSituacao(`Lendo a folha ${n}…`)
+        const corpo = await comToken('/api/correcao-final/ler', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imagem: await jpegDaPagina(await doc.getPage(n)) }),
+        })
+        codigos.push(...(corpo.codigos || []).filter(Boolean))
+        ignorados.push(...(corpo.ignorados || []))
+        if (corpo.parteA?.artista) parte = { ...parte, artista: corpo.parteA.artista }
+        if (corpo.parteA?.obra) parte = { ...parte, obra: corpo.parteA.obra }
+      }
+      if (doc.numPages >= 5) {
+        setSituacao('Lendo artista e obra…')
+        const corpo = await comToken('/api/correcao-final/ler', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imagem: await jpegDaPagina(await doc.getPage(5)) }),
+        })
+        if (corpo.parteA?.artista) parte = { ...parte, artista: corpo.parteA.artista }
+        if (corpo.parteA?.obra) parte = { ...parte, obra: corpo.parteA.obra }
+      }
+      await doc.destroy()
       const sugestao = sugerirParteA(parte, equipe)
       if (codigos.length) setLeitura(leituraPorOrdem(codigos))
       if (parte.artista || parte.obra) setParteALida(parte)
       if (sugestao.artista || sugestao.obra) setParteASugerida(sugestao)
       const marcas = [sugestao.artista && 'artista', sugestao.obra && 'obra'].filter(Boolean)
-      const trechos = [`${codigos.filter(Boolean).length} código(s) na ordem da prova, da lacuna 1 ao anexo`]
-      if (corpo.ignorados?.length) trechos.push(`Fora da chave: ${corpo.ignorados.join(', ')}`)
+      const trechos = [`${codigos.length} código(s) na ordem da prova, da lacuna 1 ao anexo`]
+      if (ignorados.length) trechos.push(`Fora da chave: ${ignorados.join(', ')}`)
       if (parte.artista || parte.obra) {
         trechos.push(marcas.length ? `Parte A marcada: ${marcas.join(' e ')}. Confira na questão 2.` : 'Parte A lida, sem correspondência segura com o portfólio. Marque na questão 2.')
       }
