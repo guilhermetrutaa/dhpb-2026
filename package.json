@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "scan:watch": "node scripts/kyocera-watcher/watcher.js",
-    "scan:calibrar": "node scripts/kyocera-watcher/calibrar.js"
+    "scan:calibrar": "node scripts/kyocera-watcher/calibrar.js",
+    "scan:pendrive": "node scripts/kyocera-watcher/pendrive.js"
   },
   "dependencies": {
     "@tailwindcss/typography": "^0.5.19",

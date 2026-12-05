@@ -198,11 +198,13 @@ Conta do corretor: `users/{uid}` com `tipo: 'corretor'`, `nomeCompleto` e `email
 
 Escrita: 1 `runTransaction` por envio em `/correcao-final` (os dois docs, `set` sem merge, com `q1` e `q2` preservados; com veredito fechado e pesos online = 15, também `equipes/{id}.notaProvaFinal`, `.diProvaFinal` e `.df` via `planoEncerrar`). `edicoes/{id}.notaFinalLiberada` (boolean, admin em `/admin/final`) controla se a `sala-de-equipe` mostra a prova no Df e o certificado de medalha. Leitura: `getDoc` da equipe e do veredito pelo ID da capa. Duas queries `where('q1.corretorId','==',id)` e `where('q2.corretorId','==',id)`, cada uma com `limit(300)`, para a coluna "Corrigidas por mim". Rascunho no `localStorage` (`correcao-final-rascunho:…` na Q1, `correcao-final-q2:…` na Q2). Os códigos dos adesivos e o gabarito não ficam no Firestore: estão em `src/app/api/correcao-final/chave.js` (só servidor). A rubrica da Q2 está em `src/lib/criteriosFinal.js`.
 
-#### Scan da prova (spec 069)
+#### Scan da prova (specs 069 e 071)
 
 | Caminho | Campos | Descrição |
 |---|---|---|
 | `correcoes/final/scans/{equipeId}` | `equipeId`, `publicId`, `bytes`, `recebidoEm` | Um doc por equipe. O PDF (tarjado, só o nome da página 1) fica no Cloudinary em `publicId`. Escrito por PATCH REST com `MAIN_SERVICE_ACCOUNT` a partir de `POST /api/correcao-final/scans`. Leitura só no `GET` da mesma rota, também pela service account, quando o corretor abre aquele ID. Sem query de coleção. Não entra em `df`. |
+
+O watcher do pendrive (spec 071) lê `GET /api/correcao-final/scans/equipes`, uma query filtrada em `equipes` com `where('aprovadoAte','==','fase_final')`, `limit(500)`, pela service account. As rotas de assinatura e de confirmação releem `equipes/{equipeId}` para conferir finalista e `salaFinal.numero`. Nenhum write novo em `equipes`.
 
 ---
 

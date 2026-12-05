@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { autorizar } from '../chave.js'
 import { getAccessToken } from '@/lib/admin/main-auth-rest'
 import { assinarCloudinary, chaveOk, publicIdConfere, urlRaw, validarId, MAX_BYTES } from '@/lib/scansFinal'
+import { lerEquipe, validarScan } from '@/lib/scansFinalServidor'
 
 function naoAutorizado() {
   return NextResponse.json({ erro: 'Não autorizado.' }, { status: 401 })
@@ -103,11 +104,19 @@ export async function POST(req) {
   const equipeId = String(corpo.equipeId || '')
   const publicId = String(corpo.publicId || '')
   const bytes = Number(corpo.bytes)
+  const sala = corpo.sala == null || corpo.sala === '' ? null : Number(corpo.sala)
   if (!validarId(equipeId) || !publicIdConfere(equipeId, publicId) || !Number.isInteger(bytes) || bytes < 1 || bytes > MAX_BYTES) {
     return NextResponse.json({ erro: 'Confirmação inválida.' }, { status: 400 })
   }
+  if (sala != null && !Number.isInteger(sala)) {
+    return NextResponse.json({ erro: 'Sala inválida.' }, { status: 400 })
+  }
 
   try {
+    const equipe = await lerEquipe(equipeId)
+    const erroEquipe = validarScan(equipe, sala)
+    if (erroEquipe) return NextResponse.json({ erro: erroEquipe }, { status: equipe ? 409 : 404 })
+
     const asset = await assetRaw(cloud, publicId)
     if (!asset || Number(asset.bytes) !== bytes) {
       return NextResponse.json({ erro: 'O arquivo no Cloudinary não confere.' }, { status: 409 })

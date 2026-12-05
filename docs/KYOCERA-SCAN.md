@@ -2,6 +2,8 @@
 
 Leva um PDF de 7 páginas, com o ID da capa no nome do arquivo, para `C:\DHPB\scans\entrada`. O watcher deste PC tarja o nome e sobe o arquivo. Cópia, fax e toner ficam de fora.
 
+Se a prova chega por pendrive, use `docs/PENDRIVE-SCAN.md`: o watcher de lá lê o ID do próprio PDF e renomeia sozinho. Este documento continua valendo para SMB e e-mail.
+
 Fontes: Operation Guide da TASKalfa 6004i e Command Center RX User Guide da série 7004i/6004i. A 6004i envia pasta por SMBv3.
 
 ## 1. Pasta, usuário e IP do PC
@@ -61,7 +63,20 @@ No Command Center RX o mesmo cadastro está em Address Book → One Touch Key.
 
 Na hora da prova: Home → Send → a tecla Provas DHPB. Coloque as 7 folhas de uma equipe. Funções → File Name Entry = ID da capa. Inicie. A equipe seguinte é outro trabalho, com outro ID.
 
-## 5. Teste e erros
+## 5. Calibrar a tarja
+
+A tarja é a mesma para todas as provas: cobre o nome da equipe e deixa o ID visível. Na prova padrão ela fica na página 1.
+
+1. Na raiz do projeto, rode `npm run scan:calibrar`. O navegador abre em `http://127.0.0.1:<porta>`.
+2. Envie um PDF real de prova. O arquivo fica só neste PC, em `scripts/kyocera-watcher/.prova-teste.pdf`; nada é enviado ao site.
+3. Navegue até a página que leva a tarja e arraste sobre o nome da equipe. Dá para marcar mais de um retângulo, um por linha ou por trecho.
+4. Clique em **Ver prévia tarjada** e confira o resultado. Ajuste até o nome sumir e o ID continuar legível.
+5. Clique em **Salvar máscara**. Isso grava `scripts/kyocera-watcher/mascara.json`, o arquivo que o watcher usa.
+6. Se o layout ou o tamanho da página mudar, calibre de novo. A máscara guarda a página e as dimensões; PDF com tamanho diferente vai para `falhas`.
+
+Para testar sem abrir o navegador no PowerShell: `$env:CALIBRAR_PORTA='4173'; $env:CALIBRAR_ABRIR='0'; npm run scan:calibrar`.
+
+## 6. Teste e erros
 
 Teste: um scan. O PDF aparece em `C:\DHPB\scans\entrada` com o nome do ID. Com `npm run scan:watch` rodando e a máscara já calibrada (`npm run scan:calibrar`), o original vai para `enviados` e o site recebe a cópia tarjada.
 
@@ -81,7 +96,7 @@ Fora da tabela, o que mais trava esta máquina:
 - Nome do PC no Host Name, sem DNS. Troque pelo IPv4 reservado.
 - Duas equipes no mesmo trabalho. Vira um PDF só, no ID da primeira. Comece outro scan para a próxima.
 
-## 6. Pelo e-mail, quando o SMB não alcança o PC
+## 7. Pelo e-mail, quando o SMB não alcança o PC
 
 A impressora manda o PDF para uma caixa. O mesmo `npm run scan:watch` baixa o anexo para `C:\DHPB\scans\entrada`. O nome do arquivo na Kyocera continua sendo só o ID da capa.
 

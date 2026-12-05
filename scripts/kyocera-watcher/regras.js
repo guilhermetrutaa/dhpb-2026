@@ -83,7 +83,8 @@ export function lerMascara(bruto) {
   if (typeof bruto === 'string') {
     try { m = JSON.parse(bruto) } catch { return null }
   }
-  if (!m || m.pagina !== 1) return null
+  const pagina = Number(m?.pagina ?? 1)
+  if (!Number.isInteger(pagina) || pagina < 1) return null
   const largura = Number(m.largura)
   const altura = Number(m.altura)
   if (!(largura > 0) || !(altura > 0)) return null
@@ -98,7 +99,7 @@ export function lerMascara(bruto) {
     if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > 1.001 || y + h > 1.001) return null
     retangulos.push({ x, y, w, h })
   }
-  return { pagina: 1, largura, altura, retangulos }
+  return { pagina, largura, altura, retangulos }
 }
 
 export function tamanhoOk(largura, altura, mascara) {

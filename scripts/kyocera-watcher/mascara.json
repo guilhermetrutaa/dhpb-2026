@@ -1,6 +1,13 @@
 {
   "pagina": 1,
-  "largura": 0,
-  "altura": 0,
-  "retangulos": []
+  "largura": 596,
+  "altura": 842,
+  "retangulos": [
+    {
+      "x": 0.3453,
+      "y": 0.0744,
+      "w": 0.3081,
+      "h": 0.0294
+    }
+  ]
 }
