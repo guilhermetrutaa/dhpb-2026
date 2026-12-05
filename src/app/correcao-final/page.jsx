@@ -9,6 +9,7 @@ import { collection, doc, getDoc, getDocs, limit, query, runTransaction, where }
 import { auth, db } from '@/lib/firebase'
 import { avaliarBanca, professorFinal } from '@/lib/bancaFinal'
 import { EQUIPE_EXCLUIDA_RECALC_ID } from '@/lib/recalcularPontuacao'
+import { pendentesPorSala } from '@/lib/salasFinal'
 import { RUBRICA_PROVA_FINAL, checarPesos, planoEncerrar } from '@/lib/encerrarFinal'
 import { ANEXO, CAMPOS, LACUNAS, TETO_Q1, codigoDoItem, corrigirQ1, indexarChave, leituraPorOrdem, normalizarCodigo, sugerirParteA } from '@/lib/provaFinal'
 import { FUNDO_SRC } from '@/app/tarefas/viagem-no-tempo/config'
@@ -90,7 +91,11 @@ function Card({ id, notas, rascunho, sala, aoAbrir }) {
           <span className="shrink-0 text-[11px] font-bold bg-[#82181A] text-white px-2 py-0.5 rounded-none tabular-nums border border-[#540f11]">{selo}</span>
         )}
       </div>
+<<<<<<< Updated upstream
       <div className="text-xs text-neutral-400 mt-1.5">{[sala ? `Sala ${sala}` : '', rascunho ? 'Rascunho neste navegador' : ''].filter(Boolean).join(' · ') || 'Prova'}</div>
+=======
+      <div className="text-xs text-neutral-400 mt-1.5">{rascunho ? 'Rascunho neste navegador' : notas ? 'Enviada' : 'Pendente'}</div>
+>>>>>>> Stashed changes
     </button>
   )
 }
@@ -424,14 +429,20 @@ function Board({ corretor, sessao }) {
   const [aberta, setAberta] = useState(null)
   const [corrigidas, setCorrigidas] = useState({})
   const [rascunhos, setRascunhos] = useState(() => idsComRascunho(corretor.id))
+  const [fila, setFila] = useState(null)
   const [pesosPorEdicao, setPesosPorEdicao] = useState({})
   const [fila, setFila] = useState(null)
 
   useEffect(() => {
     comToken('/api/correcao-final/chave').then(setChave).catch((e) => setErro(e.message))
+<<<<<<< Updated upstream
     comToken('/api/correcao-final/fila').then(setFila).catch((e) => setErro((atual) => atual || e.message))
     const fila = (campo) => getDocs(query(collection(db, 'correcoes', 'final', 'correcoes'), where(campo, '==', corretor.id), limit(300)))
     Promise.all([fila('q1.corretorId'), fila('q2.corretorId')])
+=======
+    const filaCorrecao = (campo) => getDocs(query(collection(db, 'correcoes', 'final', 'correcoes'), where(campo, '==', corretor.id), limit(300)))
+    Promise.all([filaCorrecao('q1.corretorId'), filaCorrecao('q2.corretorId')])
+>>>>>>> Stashed changes
       .then(([q1, q2]) => {
         const mapa = {}
         q1.docs.forEach((d) => { mapa[d.id] = { q1: d.data().q1?.pontos } })
@@ -439,6 +450,11 @@ function Board({ corretor, sessao }) {
         setCorrigidas(mapa)
       })
       .catch((e) => console.error('[correcao-final] corrigidas:', e))
+    getDocs(query(collection(db, 'equipes'), where('aprovadoAte', '==', 'fase_final'), limit(500)))
+      .then((snap) => setFila(snap.docs
+        .filter((d) => d.id !== EQUIPE_EXCLUIDA_RECALC_ID)
+        .map((d) => ({ id: d.id, sala: Number(d.data().salaFinal?.numero) || 0 }))))
+      .catch((e) => setErro(e.message))
   }, [corretor.id])
 
   const abrir = useCallback(async (idBruto) => {
@@ -458,6 +474,7 @@ function Board({ corretor, sessao }) {
         return
       }
       const dados = eq.data()
+<<<<<<< Updated upstream
       let portfolio = portfolioDaEquipe(dados)
       if (!portfolio.nomeArtista && !portfolio.tituloObra2 && !portfolio.tituloObra3 && dados.edicaoId) {
         const fases = await getDocs(query(collection(db, 'edicoes', dados.edicaoId, 'fases'), limit(20)))
@@ -467,6 +484,9 @@ function Board({ corretor, sessao }) {
           if (sub.exists()) portfolio = sub.data().portfolio || portfolio
         }
       }
+=======
+      const portfolio = levantamentoPortfolio(dados).ficha
+>>>>>>> Stashed changes
       const v = ver.exists() ? ver.data() : null
       const sala = Number(dados.salaFinal?.numero) || 0
       const nasMinhas = corretor.salas.includes(sala)
@@ -479,9 +499,9 @@ function Board({ corretor, sessao }) {
         id,
         sala,
         edicaoId: dados.edicaoId,
-        artista: portfolio.nomeArtista || '',
-        obra2: portfolio.tituloObra2 || '',
-        obra3: portfolio.tituloObra3 || '',
+        artista: portfolio.artista || '',
+        obra2: portfolio.obra2 || '',
+        obra3: portfolio.obra3 || '',
         anterior: v?.rubrica === RUBRICA_PROVA_FINAL ? v : null,
       })
       setIdDigitado('')
@@ -552,9 +572,13 @@ function Board({ corretor, sessao }) {
   }
 
   const idsCorrigidas = Object.keys(corrigidas).sort()
+<<<<<<< Updated upstream
   const emRascunho = new Set(rascunhos)
   const equipesFila = (fila?.equipes || []).filter((eq) => !emRascunho.has(eq.id))
   const terceirasFila = (fila?.terceiras || []).filter((eq) => !emRascunho.has(eq.id))
+=======
+  const salas = pendentesPorSala(fila || [], [...rascunhos, ...idsCorrigidas])
+>>>>>>> Stashed changes
 
   return (
     <div className={`${poppins.className} min-h-screen bg-cover bg-center bg-fixed text-white`} style={{ backgroundImage: `url(${FUNDO_SRC})` }}>
@@ -613,6 +637,12 @@ function Board({ corretor, sessao }) {
                     <Card key={eq.id} id={eq.id} sala={eq.sala} aoAbrir={abrir} />
                   ))}
                 </Coluna>
+
+                {salas.map((col) => (
+                  <Coluna key={col.sala} titulo={`Sala ${col.sala}`} total={col.ids.length} vazio={!col.ids.length && 'Nenhuma pendente'}>
+                    {col.ids.map((id) => <Card key={id} id={id} aoAbrir={abrir} />)}
+                  </Coluna>
+                ))}
 
                 <Coluna titulo="Rascunhos" total={rascunhos.length} vazio={!rascunhos.length && 'Nenhum rascunho'}>
                   {rascunhos.map((id) => <Card key={id} id={id} rascunho aoAbrir={abrir} />)}
