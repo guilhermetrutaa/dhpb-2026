@@ -17,7 +17,7 @@ import {
 } from 'firebase/firestore'
 
 import { auth, db } from '@/lib/firebase'
-import { AVALIADORES, LIMIAR_DIVERGENCIA, mediaAvaliadores, vereditoVisual } from '@/lib/provaVisual'
+import { AVALIADORES, LIMIAR_DIVERGENCIA, notaCorretores, vereditoVisual } from '@/lib/provaVisual'
 import { checarPesos, planoEncerrar } from '@/lib/encerrarFinal'
 import { EQUIPE_EXCLUIDA_RECALC_ID } from '@/lib/recalcularPontuacao'
 
@@ -83,16 +83,24 @@ function Area() {
 
   const linhas = useMemo(() => equipes.map((eq) => {
     const r = resultados[eq.id] || {}
-    const notas = Object.fromEntries(AVALIADORES.map((a) => [a.id, Number(r[`nota_${a.id}`]) || 0]))
-    const notaA = mediaAvaliadores(notas)
-    const notaProf = Number(profs[eq.id] ?? r.notaProfessores) || 0
+    const notas = Object.fromEntries(
+      AVALIADORES.map((a) => {
+        const bruto = r[`nota_${a.id}`]
+        return [a.id, bruto == null || bruto === '' ? null : Number(bruto)]
+      }),
+    )
+    const notaA = notaCorretores(notas)
+    const profBruto = profs[eq.id] ?? r.notaProfessores
+    const temProf = !(profBruto == null || profBruto === '')
+    const notaProf = temProf ? Number(profBruto) || 0 : null
     const notaT = Number(terceiras[eq.id] ?? r.notaTerceira)
-    const ver = vereditoVisual(notaA, notaProf, Number.isFinite(notaT) ? notaT : undefined)
+    const ver = vereditoVisual(notaA, temProf ? notaProf : null, Number.isFinite(notaT) ? notaT : undefined)
     return {
       ...eq,
       notas,
       notaA,
-      notaProf,
+      notaProf: temProf ? notaProf : '',
+      temProf,
       notaT: Number.isFinite(notaT) ? notaT : '',
       ver,
       prevista: ver.notaFinal,
@@ -110,13 +118,19 @@ function Area() {
   }
 
   async function salvarProf(id, valor) {
+    const vazio = String(valor ?? '').trim() === ''
     const n = Number(String(valor).replace(',', '.'))
-    const notaProf = Number.isFinite(n) ? n : 0
+    const notaProf = vazio ? null : (Number.isFinite(n) ? n : 0)
     await setDoc(
       doc(db, 'correcoes', 'visual', 'resultados', id),
-      { equipeId: id, notaProfessores: notaProf, atualizadoEm: new Date().toISOString() },
+      {
+        equipeId: id,
+        notaProfessores: notaProf,
+        atualizadoEm: new Date().toISOString(),
+      },
       { merge: true },
     )
+    if (notaProf == null) return
     const linha = linhas.find((l) => l.id === id)
     const notaA = linha?.notaA ?? 0
     const ver = vereditoVisual(notaA, notaProf, Number(terceiras[id] ?? resultados[id]?.notaTerceira))
@@ -149,8 +163,8 @@ function Area() {
           notaArthur: linha.notas.arthur,
           notaDanilo: linha.notas.danilo,
           notaDafne: linha.notas.dafne,
-          notaAvaliadores: linha.notaA,
-          notaProfessores: linha.notaProf,
+          notaCorretores: linha.notaA,
+          notaProfessores: linha.temProf ? linha.notaProf : null,
           notaFinal: nota,
           publicado: true,
           publicadoEm: new Date().toISOString(),
@@ -235,7 +249,7 @@ function Area() {
         <div>
           <h1 className="text-lg font-bold uppercase">Banco de notas</h1>
           <p className="text-xs text-neutral-400">
-            Diff ≥ {LIMIAR_DIVERGENCIA}: 3ª correção · final = média(maior, terceira)
+            Média só com nota dos professores · diff ≥ {LIMIAR_DIVERGENCIA} pede 3ª
           </p>
         </div>
         <div className="flex gap-2">
@@ -316,7 +330,7 @@ function Area() {
             <h2 className="text-lg font-bold uppercase text-amber-300">Terceira correção</h2>
             <p className="text-sm text-neutral-300">
               Em <span className="font-bold text-white">{modal.nome}</span> a diferença entre a nota dos
-              avaliadores ({modal.notaA}) e a nota dos professores ({modal.notaProf}) é{' '}
+              corretores ({modal.notaA}) e a nota dos professores ({modal.notaProf}) é{' '}
               <span className="font-bold text-orange-400">{modal.diff}</span> (≥ {LIMIAR_DIVERGENCIA}).
             </p>
             <p className="text-sm text-neutral-400">

@@ -127,19 +127,35 @@ export function correcaoCompleta(marcacoes) {
 
 export const LIMIAR_DIVERGENCIA = 20
 
-export function mediaAvaliadores(notasAvaliadores) {
-  const vals = AVALIADORES.map((a) => Number(notasAvaliadores?.[a.id])).filter((n) => Number.isFinite(n))
-  if (!vals.length) return 0
-  return Math.round((vals.reduce((s, n) => s + n, 0) / vals.length) * 100) / 100
+/** Os 4 corretores contam como a mesma nota: pega a primeira preenchida. Sem média entre eles. */
+export function notaCorretores(notasPorAvaliador) {
+  for (const a of AVALIADORES) {
+    const bruto = notasPorAvaliador?.[a.id]
+    if (bruto == null || bruto === '') continue
+    const n = Number(bruto)
+    if (Number.isFinite(n)) return Math.round(n * 100) / 100
+  }
+  return 0
 }
 
 /**
- * Duas notas: média dos 4 × nota dos professores.
- * Diff < 20 → média simples.
- * Diff ≥ 20 → precisa 3ª; final = média(maior das duas, terceira).
+ * Só média quando há nota dos professores.
+ * Sem professores → vale a nota dos corretores.
+ * Com professores: diff < 20 → média das duas; diff ≥ 20 → 3ª; final = média(maior, terceira).
  */
-export function vereditoVisual(notaAvaliadores, notaProfessores, notaTerceira) {
-  const a = Number(notaAvaliadores) || 0
+export function vereditoVisual(notaCorretor, notaProfessores, notaTerceira) {
+  const a = Number(notaCorretor) || 0
+  if (notaProfessores == null || notaProfessores === '') {
+    return {
+      divergente: false,
+      precisaTerceira: false,
+      semProfessores: true,
+      diff: 0,
+      notaA: a,
+      notaB: null,
+      notaFinal: Math.round(Math.min(100, Math.max(0, a)) * 100) / 100,
+    }
+  }
   const b = Number(notaProfessores) || 0
   const diff = Math.round(Math.abs(a - b) * 100) / 100
   const divergente = diff >= LIMIAR_DIVERGENCIA
@@ -147,6 +163,7 @@ export function vereditoVisual(notaAvaliadores, notaProfessores, notaTerceira) {
     return {
       divergente: false,
       precisaTerceira: false,
+      semProfessores: false,
       diff,
       notaA: a,
       notaB: b,
@@ -155,11 +172,20 @@ export function vereditoVisual(notaAvaliadores, notaProfessores, notaTerceira) {
   }
   const t = Number(notaTerceira)
   if (!Number.isFinite(t)) {
-    return { divergente: true, precisaTerceira: true, diff, notaA: a, notaB: b, notaFinal: null }
+    return {
+      divergente: true,
+      precisaTerceira: true,
+      semProfessores: false,
+      diff,
+      notaA: a,
+      notaB: b,
+      notaFinal: null,
+    }
   }
   return {
     divergente: true,
     precisaTerceira: false,
+    semProfessores: false,
     diff,
     notaA: a,
     notaB: b,
@@ -167,9 +193,8 @@ export function vereditoVisual(notaAvaliadores, notaProfessores, notaTerceira) {
   }
 }
 
-/** Atalho: notas por avaliador + professores (+ terceira se precisar). */
 export function notaPublicada(notasPorAvaliador, notaProfessores, notaTerceira) {
-  return vereditoVisual(mediaAvaliadores(notasPorAvaliador), notaProfessores, notaTerceira).notaFinal
+  return vereditoVisual(notaCorretores(notasPorAvaliador), notaProfessores, notaTerceira).notaFinal
 }
 
 export function cardPorId(id) {
