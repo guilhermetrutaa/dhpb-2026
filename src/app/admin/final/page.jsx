@@ -4,15 +4,14 @@ import React, { useState, useEffect, Suspense } from 'react'
 import { Poppins } from 'next/font/google'
 import { useRouter } from 'next/navigation'
 import { collection, query, where, getDocs, doc, orderBy, updateDoc, writeBatch, limit, deleteField, documentId, runTransaction } from 'firebase/firestore'
-import JSZip from 'jszip'
 import { db } from '@/lib/firebase'
 import { htmlTamanhos, indiceTamanhos } from '@/lib/tamanhosCamisa'
 import { pdfChamada, pdfPresencaSalas } from '@/lib/chamadaFinal'
 import { pdfLevantamentoPortfolio } from '@/lib/levantamentoPortfolio'
 import { planejarConvocacao, VAGAS_FINAL } from '@/lib/convocacaoFinal'
 import { agruparPorSala, colisoesSalas, dividirSalas, grupoDe, htmlDivisaoSalas, numerosDoGrupo } from '@/lib/salasFinal'
-import { checarPesos, classificarFinal, notaDoVeredito, PESO_PROVA_FINAL, planoEncerrar, previaEncerrar } from '@/lib/encerrarFinal'
-import { pdfCapas, pdfCertificadoFinal } from '@/lib/finalPdf'
+import { checarPesos, notaDoVeredito, PESO_PROVA_FINAL, planoEncerrar, previaEncerrar } from '@/lib/encerrarFinal'
+import { pdfCapas } from '@/lib/finalPdf'
 import { zipProvas } from '@/lib/provasFinalDocx'
 import Image from 'next/image'
 
@@ -125,10 +124,6 @@ function FinalContent() {
   const [gerandoProvas, setGerandoProvas] = useState(false)
   const [previaFinal, setPreviaFinal] = useState(null)
   const [encerrando, setEncerrando] = useState(false)
-  const [corteOuro, setCorteOuro] = useState('10')
-  const [cortePrata, setCortePrata] = useState('25')
-  const [corteBronze, setCorteBronze] = useState('50')
-  const [gerandoZip, setGerandoZip] = useState(false)
   const [agrupado, setAgrupado] = useState(true)
 
   useEffect(() => {
@@ -544,47 +539,6 @@ function FinalContent() {
     }
   }
 
-  const baixarCertificados = async () => {
-    if (!edicaoId || gerandoZip) return
-    const finalistas = equipes.filter((eq) => eq.id !== EQUIPE_EXCLUIDA_RANKING_ID)
-    if (finalistas.some((eq) => typeof eq.notaProvaFinal !== 'number')) {
-      setMsg('Encerre a correção antes de gerar os certificados.')
-      return
-    }
-    setGerandoZip(true)
-    setMsg('')
-    try {
-      const fases = await lerFases()
-      const ranking = classificarFinal(finalistas, fases.map((f) => f.id), {
-        ouro: Number(corteOuro),
-        prata: Number(cortePrata),
-        bronze: Number(corteBronze),
-      })
-      for (let i = 0; i < ranking.length; i += 400) {
-        const batch = writeBatch(db)
-        ranking.slice(i, i + 400).forEach((item) => batch.update(doc(db, 'equipes', item.id), { premiacao: item.premiacao }))
-        await batch.commit()
-      }
-      const porId = Object.fromEntries(ranking.map((item) => [item.id, item]))
-      setEquipes((prev) => prev.map((eq) => porId[eq.id] ? { ...eq, premiacao: porId[eq.id].premiacao } : eq))
-      const zip = new JSZip()
-      for (const eq of finalistas) {
-        const lugar = porId[eq.id]
-        if (!lugar) continue
-        for (const m of (eq.membros || []).filter((membro) => membro.status === 'ativo')) {
-          const nomeArq = `${lugar.premiacao}-${String(lugar.colocacao).padStart(3, '0')}-${String(m.nome || 'membro').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'membro'}-${String(m.uid || '').slice(0, 6)}.pdf`
-          zip.file(nomeArq, pdfCertificadoFinal({ nome: m.nome, equipe: eq.nome, colocacao: lugar.colocacao, premiacao: lugar.premiacao }).output('arraybuffer'))
-        }
-      }
-      baixarBlob(await zip.generateAsync({ type: 'blob' }), 'certificados-final.zip')
-      setMsg('Certificados baixados. A premiação foi gravada nas equipes.')
-    } catch (e) {
-      setMsg('Erro ao gerar os certificados: ' + e.message)
-    } finally {
-      setGerandoZip(false)
-    }
-  }
-
   const baixarTamanhos = () => {
     const blob = new Blob([htmlTamanhos(equipes)], { type: 'text/html;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -714,20 +668,6 @@ function FinalContent() {
                       </button>
                     </div>
                   )}
-                  <div className='flex flex-wrap gap-3 items-end'>
-                    <label className='text-sm text-neutral-600'>Ouro até
-                      <input type='number' min='1' value={corteOuro} onChange={(e) => setCorteOuro(e.target.value)} className='mt-1 block w-24 rounded-xl border border-neutral-300 px-3 py-2 text-sm' />
-                    </label>
-                    <label className='text-sm text-neutral-600'>Prata até
-                      <input type='number' min='1' value={cortePrata} onChange={(e) => setCortePrata(e.target.value)} className='mt-1 block w-24 rounded-xl border border-neutral-300 px-3 py-2 text-sm' />
-                    </label>
-                    <label className='text-sm text-neutral-600'>Bronze até
-                      <input type='number' min='1' value={corteBronze} onChange={(e) => setCorteBronze(e.target.value)} className='mt-1 block w-24 rounded-xl border border-neutral-300 px-3 py-2 text-sm' />
-                    </label>
-                    <button type='button' onClick={baixarCertificados} disabled={gerandoZip} className='px-6 py-3 rounded-xl text-sm font-semibold cursor-pointer border border-[#82181A] text-[#82181A] hover:bg-red-50 disabled:opacity-50'>
-                      {gerandoZip ? 'Gerando...' : 'ZIP dos certificados'}
-                    </button>
-                  </div>
                 </div>
               </div>
 
