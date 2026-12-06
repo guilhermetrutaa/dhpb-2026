@@ -18,6 +18,7 @@ import {
   somarMarcacoes,
 } from '@/lib/provaVisual'
 import CardResposta from '../CardResposta'
+import PortaoProva from '../PortaoProva'
 
 const poppins = Poppins({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
 
@@ -216,8 +217,10 @@ function Area() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<p className="p-8">Carregando…</p>}>
-      <Area />
-    </Suspense>
+    <PortaoProva>
+      <Suspense fallback={<p className="p-8">Carregando…</p>}>
+        <Area />
+      </Suspense>
+    </PortaoProva>
   )
 }
