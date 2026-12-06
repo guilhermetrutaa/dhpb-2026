@@ -20,6 +20,7 @@ import { auth, db } from '@/lib/firebase'
 import { AVALIADORES, mediaProfessores, notaCorretores, vereditoVisual } from '@/lib/provaVisual'
 import { checarPesos, planoEncerrar } from '@/lib/encerrarFinal'
 import { EQUIPE_EXCLUIDA_RECALC_ID } from '@/lib/recalcularPontuacao'
+import PortaoProva from '@/app/prova/PortaoProva'
 
 const poppins = Poppins({ subsets: ['latin'], weight: ['400', '500', '600', '700'] })
 
@@ -305,8 +306,10 @@ function Area() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<p className="p-8">Carregando…</p>}>
-      <Area />
-    </Suspense>
+    <PortaoProva>
+      <Suspense fallback={<p className="p-8">Carregando…</p>}>
+        <Area />
+      </Suspense>
+    </PortaoProva>
   )
 }

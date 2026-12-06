@@ -9,6 +9,7 @@ import { collection, getDocs, limit, onSnapshot, query, where } from 'firebase/f
 import { auth, db } from '@/lib/firebase'
 import { AVALIADORES } from '@/lib/provaVisual'
 import { EQUIPE_EXCLUIDA_RECALC_ID } from '@/lib/recalcularPontuacao'
+import PortaoProva from './PortaoProva'
 
 const poppins = Poppins({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] })
 
@@ -142,8 +143,10 @@ function Area() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<p className="p-8 text-[#82181A] font-bold">Carregando…</p>}>
-      <Area />
-    </Suspense>
+    <PortaoProva>
+      <Suspense fallback={<p className="p-8 text-[#82181A] font-bold">Carregando…</p>}>
+        <Area />
+      </Suspense>
+    </PortaoProva>
   )
 }
