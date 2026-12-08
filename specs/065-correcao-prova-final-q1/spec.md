@@ -33,7 +33,7 @@ A comissão quer corrigir rápido: cada adesivo tem um código impresso; a IA l�
 - **Anonimato de tela:** o corretor vê só o ID da capa.
 - **Itens:** 18 nomes (Zé Ramalho mantido) e 10 conceitos. Sobram 9 nomes + 3 conceitos para as 12 caixas do anexo; todas ocupadas. Um adesivo por caixa.
 - **Soma no `df` ao enviar (decisão de 30/11/2026, revoga "a nota não entra no `df` a cada veredito" da 064):** quando o corretor envia e o veredito fecha, a mesma transação grava `notaProvaFinal`, `diProvaFinal` e `df` via `planoEncerrar` (idempotente; reenvio troca a nota sem somar duas vezes). Só soma se a soma dos pesos das fases online for 15. O "Encerrar correção" do admin vira conferência.
-- **Equipe não vê a nota até a cerimônia:** flag `edicoes/{id}.notaFinalLiberada`, ligada pelo admin em `/admin/final`. Até lá a `sala-de-equipe` mostra o Df **sem** `diProvaFinal`, sem linha da prova final e sem botão de certificado de medalha.
+- **Equipe não vê a nota até a cerimônia:** flag `edicoes/{id}.notaFinalLiberada`, ligada pelo admin em `/admin/final`. Até lá a `sala-de-equipe` mostra o Df **sem** `diProvaFinal` e sem linha da prova final. O botão de certificado de medalha/finalista **não** depende dessa flag: aparece quando `equipes.premiacao` está definida e ≠ `pendente` (spec 075; premiação em `/admin/medalhas`).
 - **Visual:** `/correcao-final` imita a `/correcao` (fundo escuro, quadro com colunas, modal meio a meio).
 
 ## Regra de pontuação

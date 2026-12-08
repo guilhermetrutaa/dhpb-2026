@@ -515,7 +515,7 @@ function SalaEquipeContent() {
                   <div className="mt-16 flex justify-center">{botaoCertificado}</div>
                 )}
 
-                {isFinalist && notaFinalLiberada && premiacaoFinal && premiacaoFinal !== 'pendente' && (
+                {isFinalist && premiacaoFinal && premiacaoFinal !== 'pendente' && (
                   <div className="mt-16 flex justify-center">
                     <button 
                       onClick={() => router.push(
