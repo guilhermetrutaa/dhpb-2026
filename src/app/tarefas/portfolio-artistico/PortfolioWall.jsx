@@ -222,7 +222,7 @@ export default function PortfolioWall({ portfolio = {}, temaId, nomeEquipe = '',
             <img src="/logo-nuhcl.svg" alt="NUHCL" className="h-10 w-auto" />
             <img src="/logo-ndh.svg" alt="NDH" className="h-10 w-auto" />
             <img src="/comite-logo.svg" alt="Comitê Olímpico" className="h-10 w-auto" />
-            <img src="/kodeo-logo.svg" alt="Kodeo" className="h-8 w-auto" />
+            <img src="/logo-site-dhpb-kodeo.svg" alt="Kodeo" className="h-8 w-auto" />
           </div>
         </div>
       </div>

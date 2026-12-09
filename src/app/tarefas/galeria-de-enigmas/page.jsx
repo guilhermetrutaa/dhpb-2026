@@ -185,7 +185,7 @@ function Footer() {
           <div className="flex flex-col items-center gap-2">
             <span className="text-base font-semibold text-black">Powered by:</span>
             <div className="flex items-center gap-4">
-              <img src="/kodeo-logo.svg" alt="Kodeo" className="h-10 w-auto object-contain" />
+              <img src="/logo-site-dhpb-kodeo.svg" alt="Kodeo" className="h-10 w-auto object-contain" />
               <img src="/comite-logo.svg" alt="Comitê" className="h-10 w-auto object-contain" />
             </div>
           </div>

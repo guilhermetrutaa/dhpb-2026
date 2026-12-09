@@ -158,7 +158,7 @@ export function FolhaPdf({ portfolio = {}, temaId, nomeEquipe, folhaRef }) {
               <img src="/logo-nuhcl.svg" alt="NUHCL" className="h-9 w-auto" />
               <img src="/logo-ndh.svg" alt="NDH" className="h-9 w-auto" />
               <img src="/comite-logo.svg" alt="Comitê Olímpico" className="h-9 w-auto" />
-              <img src="/kodeo-logo.svg" alt="Kodeo" className="h-7 w-auto" />
+              <img src="/logo-site-dhpb-kodeo.svg" alt="Kodeo" className="h-7 w-auto" />
             </div>
           </div>
         </footer>
